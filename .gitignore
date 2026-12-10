@@ -18,3 +18,9 @@ data/
 
 # EVIL JETBRAINS
 .idea
+
+# Decrypted game executables (Sony code), for tools/ppcdis.py: kept local, never committed
+dumps/
+
+# Python
+__pycache__/
