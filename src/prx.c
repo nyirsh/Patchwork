@@ -159,9 +159,13 @@ int start(size_t args, void *argp) {
         ERROR_DIALOG("Failed to detect game, your online is not safe!");
     } else {
         char game_num_str[2];
-        UIntToStr(game_num_str, 1, game, 10);
-
-        LogLn("Selected patches for LBP%s", game_num_str); // LBP4 is in fact possible
+        if (game == 4) { // LBP3 v1.21 (JP)
+            strcpy(game_num_str, "3");
+            LogLn("Selected patches for LBP3 1.21"); // LBP4 is NOT POSSIBLE
+        } else {
+            UIntToStr(game_num_str, 4, game, 10);
+            LogLn("Selected patches for LBP%s", game_num_str);
+        }
 
         char user_agent[64];
         Snprintf(user_agent, sizeof(user_agent), 
