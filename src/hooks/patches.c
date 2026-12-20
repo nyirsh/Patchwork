@@ -7,7 +7,7 @@ unsigned char *NetworkKey = NULL;
 
 uint32_t ScriptHookInstruction = 0;
 uint32_t NotificationEnableInstruction = 0;
-static uint8_t LBP1PlaylistOverride = 1;
+uint8_t LBP1PlaylistOverride = 1;
 
 GamePatch LBP1Patches[] = {
     {LBP1_NETWORK_KEY_OFFSET, &NetworkKey, LBP_NETWORK_KEY_SIZE, INDIRECT},
@@ -63,6 +63,8 @@ size_t LBP3PatchesCount = sizeof(LBP3Patches) / sizeof(GamePatch);
 size_t LBP3JPPatchesCount = sizeof(LBP3JPPatches) / sizeof(GamePatch);
 
 void ApplyGamePatches(GamePatch *patches, size_t count) {
+    sys_pid_t thisPid = sys_process_getpid();
+
     for (size_t i = 0; i < count; i++) {
         if (patches[i].offset == 0)
             break;
@@ -71,12 +73,12 @@ void ApplyGamePatches(GamePatch *patches, size_t count) {
             void *source = *(void **)patches[i].source;
             if (source) {
                 LogLn("Applying indirect patch to offset 0x%X", patches[i].offset);
-                memcpy((void *)patches[i].offset, source, patches[i].size);
+                WriteProcessMemory(thisPid, (void *)patches[i].offset, source, patches[i].size);
             }
         }
         else if (patches[i].source) {
             LogLn("Applying direct patch to offset 0x%X", patches[i].offset);
-            memcpy((void *)patches[i].offset, patches[i].source, patches[i].size);
+            WriteProcessMemory(thisPid, (void *)patches[i].offset, patches[i].source, patches[i].size);
         }
     }
 }

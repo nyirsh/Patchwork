@@ -1,5 +1,6 @@
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include <sys/prx.h>
 #include <sys/sys_time.h>
@@ -157,8 +158,8 @@ int start(size_t args, void *argp) {
     if (!game) {
         ERROR_DIALOG("Failed to detect game, your online is not safe!");
     } else {
-        char game_num_str[4];
-        UIntToStr(game_num_str, 4, game, 10);
+        char game_num_str[2];
+        UIntToStr(game_num_str, 1, game, 10);
 
         LogLn("Selected patches for LBP%s", game_num_str); // LBP4 is in fact possible
 
@@ -171,7 +172,7 @@ int start(size_t args, void *argp) {
 
         LogLn("User agent: %s", UserAgent);
         
-        char *msg_buf = __builtin_alloca(sizeof(SUCCESS_MESSAGE_WITHOUT_PW));
+        char msg_buf[sizeof(SUCCESS_MESSAGE_RANDOM_PW)];
 
         if (options.enable_join_key) {
             if (!join_key_randomized) {
