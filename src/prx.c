@@ -28,7 +28,8 @@
 SYS_MODULE_INFO(PatchworkLBP, 0, PATCHWORK_VERSION_MAJOR, PATCHWORK_VERSION_MINOR);
 SYS_MODULE_START(start);
 
-typedef struct PatchworkConfigOptions {
+typedef struct PatchworkConfigOptions
+{
     char *server_url;
     char *join_key;
     char *digest_key;
@@ -38,14 +39,18 @@ typedef struct PatchworkConfigOptions {
     int enable_updates;
 } PatchworkConfigOptions;
 
-int CopyHashedJoinKey(unsigned char *hash_buf, char *join_key) {
+int CopyHashedJoinKey(unsigned char *hash_buf, char *join_key)
+{
     int is_randomized = 0;
 
-    if (join_key) {
+    if (join_key)
+    {
         join_key = TrimEnd(join_key);
         // Hash the lobby password so we get an unrecoverable string of a fixed length
         cellSha256Digest(join_key, strlen(join_key), hash_buf);
-    } else {
+    }
+    else
+    {
         // Generate random key
         sys_time_sec_t sec = 0;
         sys_time_nsec_t nsec = 0;
@@ -58,9 +63,11 @@ int CopyHashedJoinKey(unsigned char *hash_buf, char *join_key) {
     return is_randomized;
 }
 
-int start(size_t args, void *argp) {
+int start(size_t args, void *argp)
+{
     PatchworkLaunchArgs *launch_args = NULL;
-    if (args > 0 && argp) {
+    if (args > 0 && argp)
+    {
         launch_args = argp;
         LogLn("PRX was reloaded from PRX ID: %d", launch_args->old_process);
         INFO_DIALOG("Patchwork has been updated to version " STR(PATCHWORK_VERSION_MAJOR) "." STR(PATCHWORK_VERSION_MINOR));
@@ -73,7 +80,8 @@ int start(size_t args, void *argp) {
     PatchworkConfigOptions options = {};
 
     int success = ReadFile(MAIN_CONFIG_PATH, toml_buf, sizeof(toml_buf));
-    if (success) {
+    if (success)
+    {
         Lexer l = MakeLexer(toml_buf);
         TOMLEntry entries[CONFIG_ENTRY_COUNT];
         TOMLReadBuffer(&l, entries, CONFIG_ENTRY_COUNT);
@@ -95,9 +103,11 @@ int start(size_t args, void *argp) {
 
         if (launch_args && !launch_args->updated)
             if (options.enable_updates && options.update_server_url)
-                if (TryUpdateAndInstall(options.update_server_url)) 
+                if (TryUpdateAndInstall(options.update_server_url))
                     TryRestartModule();
-    } else {
+    }
+    else
+    {
         LogLn("Failed to read config file, options are unset");
         ERROR_DIALOG("Failed to read the Patchwork configuration!");
     }
@@ -105,20 +115,52 @@ int start(size_t args, void *argp) {
     // Update needed static patch pointers
     unsigned char join_key_hash[32];
     int join_key_randomized = 0;
-    if (options.enable_join_key) {
+    if (options.enable_join_key)
+    {
         join_key_randomized = CopyHashedJoinKey(join_key_hash, options.join_key);
         NetworkKey = join_key_hash;
         LogLn("Setup join key");
     }
 
-    if (options.server_url) { 
-        ServerURL = TrimEnd(options.server_url);
-        LogLn("Server URL: %s", ServerURL);
-    };
-    if (options.digest_key) {
-        ServerDigest = TrimEnd(options.digest_key);
-        // Not the key itself: the log can end up shared
-        LogLn("Digest key set (%d characters)", (int)strlen(ServerDigest));
+    // The patches copy a fixed number of bytes over the game's own strings, so a longer value
+    // would be cut off: a broken URL or digest. Leave the game's own value in place instead.
+    int too_long = 0;
+    if (options.server_url)
+    {
+        char *url = TrimEnd(options.server_url);
+        // Our 0 has to be among the bytes copied, as the game's strings go on past them
+        if (strlen(url) < LBP_PS3_PROD_URL_LENGTH)
+        {
+            ServerURL = url;
+            LogLn("Server URL: %s", ServerURL);
+        }
+        else
+        {
+            LogLn("Not patching the server URL: it's %d characters, and at most %d fit",
+                  (int)strlen(url), LBP_PS3_PROD_URL_LENGTH - 1);
+            too_long = 1;
+        }
+    }
+    if (options.digest_key)
+    {
+        char *digest = TrimEnd(options.digest_key);
+        // The game's digest is LBP_DIGEST_LENGTH characters, so its own 0 ends one that long
+        if (strlen(digest) <= LBP_DIGEST_LENGTH)
+        {
+            ServerDigest = digest;
+            // Not the key itself: the log can end up shared
+            LogLn("Digest key set (%d characters)", (int)strlen(ServerDigest));
+        }
+        else
+        {
+            LogLn("Not patching the digest key: it's %d characters, and at most %d fit",
+                  (int)strlen(digest), LBP_DIGEST_LENGTH);
+            too_long = 1;
+        }
+    }
+    if (too_long)
+    {
+        ERROR_DIALOG("The server URL or digest key in the Patchwork configuration is too long, and was not applied!");
     }
 
     // Init patch generics
@@ -126,61 +168,71 @@ int start(size_t args, void *argp) {
     size_t patch_count = 0;
 
     GameNumber game = GetLBPGameNumber();
-    switch (game) {
-        case GAME_LBP1:
-            patches = LBP1Patches;
-            patch_count = LBP1PatchesCount;
-            ScriptHookInstruction = RelativeBranch(LBP1ScriptHook, (void *)LBP1_RESOURCE_CHECK_OFFSET);
-            break;
-        case GAME_LBP2:
-            patches = LBP2Patches;
-            patch_count = LBP2PatchesCount;
-            NotificationEnableInstruction = 0x38000000; // li r0, 0
-            ScriptHookInstruction = RelativeBranch(LBP2ScriptHook, (void *)LBP2_RESOURCE_CHECK_OFFSET);
-            break;
-        case GAME_LBP3:
-            patches = LBP3Patches;
-            patch_count = LBP3PatchesCount;
-            NotificationEnableInstruction = 0x38600000; // li r3, 0
-            ScriptHookInstruction = RelativeBranch(LBP3ScriptHook, (void *)LBP3_RESOURCE_CHECK_OFFSET);
-            break;
-        case GAME_LBP3_JP:
-            patches = LBP3JPPatches;
-            patch_count = LBP3JPPatchesCount;
-            NotificationEnableInstruction = 0x38600000;
-            ScriptHookInstruction = RelativeBranch(LBP3JPScriptHook, (void *)LBP3_JP_RESOURCE_CHECK_OFFSET);
-            break;
-        default:
-            // TODO: Procedurally build a partial patch list by scanning memory for common values
-            break;
+    switch (game)
+    {
+    case GAME_LBP1:
+        patches = LBP1Patches;
+        patch_count = LBP1PatchesCount;
+        ScriptHookInstruction = RelativeBranch(LBP1ScriptHook, (void *)LBP1_RESOURCE_CHECK_OFFSET);
+        break;
+    case GAME_LBP2:
+        patches = LBP2Patches;
+        patch_count = LBP2PatchesCount;
+        NotificationEnableInstruction = 0x38000000; // li r0, 0
+        ScriptHookInstruction = RelativeBranch(LBP2ScriptHook, (void *)LBP2_RESOURCE_CHECK_OFFSET);
+        break;
+    case GAME_LBP3:
+        patches = LBP3Patches;
+        patch_count = LBP3PatchesCount;
+        NotificationEnableInstruction = 0x38600000; // li r3, 0
+        ScriptHookInstruction = RelativeBranch(LBP3ScriptHook, (void *)LBP3_RESOURCE_CHECK_OFFSET);
+        break;
+    case GAME_LBP3_JP:
+        patches = LBP3JPPatches;
+        patch_count = LBP3JPPatchesCount;
+        NotificationEnableInstruction = 0x38600000;
+        ScriptHookInstruction = RelativeBranch(LBP3JPScriptHook, (void *)LBP3_JP_RESOURCE_CHECK_OFFSET);
+        break;
+    default:
+        // TODO: Procedurally build a partial patch list by scanning memory for common values
+        break;
     }
 
-    if (!game) {
+    if (!game)
+    {
         ERROR_DIALOG("Failed to detect game, your online is not safe!");
-    } else {
+    }
+    else
+    {
         char game_num_str[4];
         UIntToStr(game_num_str, 4, game, 10);
 
         LogLn("Selected patches for LBP%s", game_num_str); // LBP4 is in fact possible
 
         char user_agent[64];
-        Snprintf(user_agent, sizeof(user_agent), 
-            "PatchworkLBP%c %s.%s %s", *game_num_str, MAJOR_STR, MINOR_STR, 
-            options.enable_join_key ? "" : "NK"); // NK = No Key, otherwise empty
+        Snprintf(user_agent, sizeof(user_agent),
+                 "PatchworkLBP%c %s.%s %s", *game_num_str, MAJOR_STR, MINOR_STR,
+                 options.enable_join_key ? "" : "NK"); // NK = No Key, otherwise empty
 
         UserAgent = user_agent;
 
         LogLn("User agent: %s", UserAgent);
-        
+
         char *msg_buf = __builtin_alloca(sizeof(SUCCESS_MESSAGE_WITHOUT_PW));
 
-        if (options.enable_join_key) {
-            if (!join_key_randomized) {
+        if (options.enable_join_key)
+        {
+            if (!join_key_randomized)
+            {
                 strcpy(msg_buf, SUCCESS_MESSAGE_WITH_PW);
-            } else {
+            }
+            else
+            {
                 strcpy(msg_buf, SUCCESS_MESSAGE_RANDOM_PW);
             }
-        } else {
+        }
+        else
+        {
             strcpy(msg_buf, SUCCESS_MESSAGE_WITHOUT_PW);
         }
 
