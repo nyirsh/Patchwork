@@ -4,11 +4,16 @@
 LBP1ScriptHook:
     # r25 can probably be used to re-set r3, use r3 as our staging area
     lwz r3, 0(r3) # read pointer at r3 into r3
+    # AddToCSRQueue checks this pointer for null itself (and then does nothing), so it can be
+    # null here: leave that case to it rather than reading through it
+    cmpwi cr7, r3, 0
+    beq cr7, ContinueLBP1
     lbz r3, 39(r3) # read the resource type from the structure
 
-    cmpwi cr7, r3, RESOURCE_TYPE_SCRIPT 
+    cmpwi cr7, r3, RESOURCE_TYPE_SCRIPT
     beq cr7, BailLBP1 # Branch to BailLBP1 if resource type is script
 
+ContinueLBP1:
     # Fix registers and jump back
     clrldi r3, r25, 32 # Reset r3
     bla 0x7D1EC # AddToCSRQueue

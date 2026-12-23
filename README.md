@@ -7,6 +7,21 @@
 Patchwork is an SPRX module that patches the LittleBigPlanet series of games
 to fix some of the many security vulnerabilities the games have.
 
+## Contents
+
+- [Current Fixes](#current-fixes)
+- [Future Fixes](#future-fixes)
+- [Supported Games](#supported-games)
+  - [LittleBigPlanet](#littlebigplanet)
+  - [LittleBigPlanet 2](#littlebigplanet-2)
+  - [LittleBigPlanet 3](#littlebigplanet-3)
+- [Adding a Game Version](#adding-a-game-version)
+  - [Check whether your release is already supported](#check-whether-your-release-is-already-supported)
+  - [Port Patchwork to a new build](#port-patchwork-to-a-new-build)
+- [Building](#building)
+- [Installation](#installation)
+- [Credits](#credits)
+
 ## Current Fixes
 
 1. **Disabling P2P script syncing**
@@ -32,6 +47,153 @@ Additional features include being able to patch the game's server URL and digest
 > All known major security vulnerabilities are addressed by Patchwork.
 
 If you identify new vulnerabilities, please follow the steps in [SECURITY.MD](/SECURITY.MD) or [Report an Advisory](https://github.com/HugeSpaceship/Patchwork/security/advisories/new).
+
+## Supported Games
+
+Patchwork patches the game's code at fixed addresses, so it supports exact builds of each game: the
+last update of each one. Update your game to that version before using Patchwork. On any other build
+it patches nothing and shows "Failed to detect game, your online is not safe!".
+
+Every release of a game shares the same last build, whatever its region or edition, except
+LittleBigPlanet 3 in Japan, which stopped at 01.21 and has a build of its own:
+
+| Game                   | Version | Decrypted EBOOT SHA-256                                            |
+| ---------------------- | ------- | ------------------------------------------------------------------ |
+| LittleBigPlanet        | 01.30   | `686ad6a29d92cf71e7eca9a18765018580a0a3baa89e2f6b24c76c1a98c70ab9` |
+| LittleBigPlanet 2      | 01.33   | `afcec8515419fc51c29bf9e6d0a4925c3cac2522554e1877c4eb5b4366ad0a4a` |
+| LittleBigPlanet 3      | 01.26   | `a47db1ffa542afeb06ce6939a7c85fd6b274a675d2bcc68f523ded6fa23e1dc1` |
+| LittleBigPlanet 3 (JP) | 01.21   | `71204fb7e4a6bf14a5d7c7d6008d08d3aa908eda19ab565f9dade71357b1bea4` |
+
+Per release:
+
+- **Verified** means its last update was decrypted and is byte-for-byte that build.
+- **Expected** means its last update is the same version, but couldn't be decrypted (digital releases need their license) to 100% verify it.
+- **Unknown** means Sony's server has no update for it, so its build can only be checked from the disc.
+
+### LittleBigPlanet
+
+| Title ID  | Region        | Edition          | Format  | Status   |
+| --------- | ------------- | ---------------- | ------- | -------- |
+| BCUS98148 | North America | Standard         | Disc    | Verified |
+| BCUS98208 | North America | Game of the Year | Disc    | Verified |
+| NPUA80472 | North America | Standard         | Digital | Verified |
+| BCES00141 | Europe        | Standard         | Disc    | Verified |
+| BCES00611 | Europe        | Game of the Year | Disc    | Verified |
+| NPEA00241 | Europe        | Standard         | Digital | Verified |
+| BCAS20058 | Asia          | Standard         | Disc    | Verified |
+| BCAS20078 | Asia          | Game of the Year | Disc    | Verified |
+| BCJS30018 | Japan         | Standard         | Disc    | Verified |
+| NPJA00052 | Japan         | Standard         | Digital | Expected |
+| NPHA80092 | Korea         | Standard         | Digital | Expected |
+| BCKS10059 | Korea         | Standard         | Disc    | Unknown  |
+| BCUS98199 | North America | Standard         | Disc    | Unknown  |
+
+### LittleBigPlanet 2
+
+| Title ID  | Region         | Edition             | Format  | Status   |
+| --------- | -------------- | ------------------- | ------- | -------- |
+| BCUS98245 | North America  | Standard            | Disc    | Verified |
+| BCUS98372 | North America  | Special Edition     | Disc    | Verified |
+| NPUA80662 | North America  | Standard            | Digital | Verified |
+| BCES00850 | Europe         | Standard            | Disc    | Verified |
+| BCES01345 | Europe         | Special Edition     | Disc    | Verified |
+| BCES01693 | Europe         | Extras Edition      | Disc    | Verified |
+| NPEA00324 | Europe         | Standard            | Digital | Verified |
+| NPEA00437 | Europe         | Extras Edition      | Digital | Expected |
+| BCES01086 | United Kingdom | Standard            | Disc    | Verified |
+| BCES01346 | United Kingdom | Special Edition     | Disc    | Verified |
+| BCES01694 | United Kingdom | Extras Edition      | Disc    | Verified |
+| BCAS20113 | Asia           | Standard            | Disc    | Verified |
+| BCAS20201 | Asia           | Special Edition     | Disc    | Verified |
+| NPHA80161 | Asia           | Standard            | Digital | Expected |
+| BCJS30058 | Japan          | Standard            | Disc    | Verified |
+| BCUS98249 | North America  | Collector's Edition | Disc    | Unknown  |
+| BCUS90260 | North America  | Special Edition     | Disc    | Unknown  |
+| BCKS10150 | Korea          | Standard            | Disc    | Unknown  |
+
+### LittleBigPlanet 3
+
+| Title ID  | Region         | Edition  | Format  | Status           |
+| --------- | -------------- | -------- | ------- | ---------------- |
+| BCUS98362 | North America  | Standard | Disc    | Verified         |
+| BCUS81138 | Latin America  | Standard | Disc    | Verified         |
+| NPUA81116 | North America  | Standard | Digital | Verified         |
+| BCES01663 | Europe         | Standard | Disc    | Verified         |
+| BCES02068 | United Kingdom | Standard | Disc    | Verified         |
+| NPEA00515 | Europe         | Standard | Digital | Verified         |
+| BCAS20322 | Asia           | Standard | Disc    | Verified         |
+| NPHA80277 | Asia           | Standard | Digital | Expected         |
+| BCJS30095 | Japan          | Standard | Disc    | Verified (01.21) |
+| NPJA00123 | Japan          | Standard | Digital | Expected (01.21) |
+
+> [!NOTE]
+> **Own an Unknown or Expected release?** You can finish checking it:
+>
+> - **Unknown discs:** Sony never published an update under their title IDs. Most likely the disc
+>   carries another title ID inside, and gets that one's update, or it already holds a final build.
+>   Only the disc can tell.
+> - **Expected digital releases:** their last update is the right version, but decrypting it needs
+>   the game's license, which only an owner has.
+>
+> Please follow
+> [Check whether your release is already supported](#check-whether-your-release-is-already-supported)
+> and open an issue with what you find.
+
+## Adding a Game Version
+
+If your release is **Unknown**, **Expected** or missing from these lists, you can check it from your own console, and if
+it turns out to be a different build, port Patchwork to it.
+
+### Check whether your release is already supported
+
+You need the game on your PS3 with its updates installed (start it once while online), a way to copy
+files off the console, and [RPCS3](https://rpcs3.net) on your computer to decrypt the executable.
+
+1. **Find where the game runs from.** Once an update is installed, the PS3 runs the game from
+   `/dev_hdd0/game/<TITLE ID>/`, and digital releases always live there. The folder's name is the title
+   ID the game takes its updates from, which for a disc isn't always the one printed on it: note both.
+   A disc with no folder there, or one without `USRDIR/EBOOT.BIN` in it (only installed game data),
+   has no update installed, and runs from the disc itself: `/dev_bdvd/PS3_GAME/`.
+2. **Copy two files from that folder:** `PARAM.SFO` and `USRDIR/EBOOT.BIN`. On a console with custom
+   firmware or HEN, the FTP server of webMAN MOD or multiMAN is the easiest way; a file manager such as
+   multiMAN can also copy them to a USB stick.
+3. **Read the version.** `PARAM.SFO` holds `TITLE_ID` and `APP_VER`; any PARAM.SFO viewer shows them.
+4. **Decrypt the executable** with RPCS3:
+   `rpcs3 --decrypt EBOOT.BIN`, which writes `EBOOT.elf` next to it. A digital release also needs its
+   license: export it as a `.rap` from your console (Apollo Save Tool can) and put it in RPCS3's
+   `dev_hdd0/home/00000001/exdata` first.
+5. **Hash it:** `shasum -a 256 EBOOT.elf` (or `Get-FileHash EBOOT.elf` on Windows).
+
+Then open an issue with the title ID on the disc or case, the folder's title ID, `APP_VER` and the hash.
+If the hash is in the table above, your release is supported as it is, and it can be listed here and in
+`lbpdefs/`. If it isn't, it's a different build: see below.
+
+### Port Patchwork to a new build
+
+If the hash isn't in the table, the build is different, and Patchwork needs its own addresses for it.
+Put the decrypted executable in `dumps/<TITLE ID>/EBOOT.elf` (it's ignored by git: never commit Sony's
+code), along with one of a supported build, and compare the code around each patch with
+`tools/ppcdis.py`:
+
+```
+python3 tools/ppcdis.py dumps/BCUS98148/EBOOT.elf 0x81b80 0x81bd0
+```
+
+For each address in [src/offsets.h](src/offsets.h), find the same code or data in the new build: strings
+(server URLs, digest key, user agent) can be found by searching for their text, and code by its
+instructions around the patch. Then:
+
+1. Add the new build's addresses to `src/offsets.h`, as a block of its own.
+2. Add its patch list to `src/hooks/patches.c`, a `GameNumber` for it in `src/globals.h`, and a check
+   that recognises it to `GetLBPGameNumber`.
+3. Add its script blocker to `src/hooks/script-block.s` and its force-join fix to
+   `src/hooks/forcejoin-patch.s`. Their branch targets are absolute addresses in the game's code,
+   so they have to be redone for the new build, not copied.
+4. Add a definition to `lbpdefs/`, used to generate the RPCS3 patch.
+5. Test it in RPCS3 and, if you can, on a PS3: the game should connect to your server, and
+   `/dev_hdd0/plugins/patchwork/patchwork.log` should say which patches were applied.
+
+Then open a pull request.
 
 ## Building
 
