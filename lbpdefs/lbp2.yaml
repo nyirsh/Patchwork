@@ -8,11 +8,21 @@ name: LittleBigPlanet 2
 versions:
   - "01.33"
 title_ids:
-  - BCES01086
-  - BCES00850
-  - NPEA00437
-  - NPUA80662
+  - BCUS98245
   - BCUS98372
+  - NPUA80662
+  - BCES00850
+  - BCES01345
+  - BCES01693
+  - NPEA00324
+  - NPEA00437
+  - BCES01086
+  - BCES01346
+  - BCES01694
+  - BCAS20113
+  - BCAS20201
+  - NPHA80161
+  - BCJS30058
 ppu_hash: PPU-a74423ca913fc18e46cfe926db1d48e41f9858a9
 patches:
   - symbol: LBP2ForceJoinPatch

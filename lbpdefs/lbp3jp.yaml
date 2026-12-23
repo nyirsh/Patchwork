@@ -10,8 +10,8 @@ name: LittleBigPlanet 3
 versions:
   - "01.21"
 title_ids:
-  - BCJS02068
   - BCJS30095
+  - NPJA00123
 ppu_hash: PPU-1e12d443bb7b71d73d0e432c13ad6d9ea069f5f7
 patches:
   - symbol: LBP3JPForceJoinPatch

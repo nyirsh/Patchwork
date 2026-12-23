@@ -190,7 +190,12 @@ instructions around the patch. Then:
 3. Add its script blocker to `src/hooks/script-block.s` and its force-join fix to
    `src/hooks/forcejoin-patch.s`. Their branch targets are absolute addresses in the game's code,
    so they have to be redone for the new build, not copied.
-4. Add a definition to `lbpdefs/`, used to generate the RPCS3 patch.
+4. Add a definition to `lbpdefs/`, used to generate the RPCS3 patch. Its `ppu_hash` is the key RPCS3
+   picks the patch by; `tools/ppuhash.py` prints it:
+
+   ```
+   python3 tools/ppuhash.py dumps/<TITLE ID>/EBOOT.elf
+   ```
 5. Test it in RPCS3 and, if you can, on a PS3: the game should connect to your server, and
    `/dev_hdd0/plugins/patchwork/patchwork.log` should say which patches were applied.
 

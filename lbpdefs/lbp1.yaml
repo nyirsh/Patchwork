@@ -8,10 +8,17 @@ name: LittleBigPlanet
 versions:
   - "01.30"
 title_ids:
-  - BCES00141
-  - NPUA80472
-  - BCES00611
   - BCUS98148
+  - BCUS98208
+  - NPUA80472
+  - BCES00141
+  - BCES00611
+  - NPEA00241
+  - BCAS20058
+  - BCAS20078
+  - BCJS30018
+  - NPJA00052
+  - NPHA80092
 ppu_hash: PPU-545c1abbf1c562d60fca7435401f020beab76b53
 patches:
   - symbol: LBP1ForceJoinPatch
