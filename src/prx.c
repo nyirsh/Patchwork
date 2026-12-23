@@ -34,8 +34,7 @@ typedef struct PatchworkConfigOptions
     char *digest_key;
     int enable_join_key;
 
-    char *update_server_url;
-    int enable_updates;
+    int check_for_updates;
 } PatchworkConfigOptions;
 
 // Fills hash_buf (32 bytes) with the key lobbies are encrypted with: the join key's SHA-256, or random
@@ -72,17 +71,9 @@ int start(size_t args, void *argp)
     InitLogger();
     LogLn("Patchwork " MAJOR_STR "." MINOR_STR " starting");
 
-    // After InitLogger: it empties the log file, and nothing reaches the file before it
-    PatchworkLaunchArgs *launch_args = NULL;
-    if (args > 0 && argp)
-    {
-        launch_args = argp;
-        LogLn("PRX was reloaded from PRX ID: %d", launch_args->old_process);
-        INFO_DIALOG("Patchwork has been updated to version " STR(PATCHWORK_VERSION_MAJOR) "." STR(PATCHWORK_VERSION_MINOR));
-    }
-
     char toml_buf[CONFIG_BUF_SIZE];
     PatchworkConfigOptions options = {};
+    options.check_for_updates = 1; // On unless the config turns it off
 
     int read_result = ReadFile(MAIN_CONFIG_PATH, toml_buf, sizeof(toml_buf));
     int success = read_result > 0;
@@ -95,8 +86,8 @@ int start(size_t args, void *argp)
             {CONFIG_SECTION_MAIN, "join_key", TOML_STRING, &options.join_key},
             {CONFIG_SECTION_MAIN, "digest_key", TOML_STRING, &options.digest_key},
             {CONFIG_SECTION_MAIN, "enable_join_key", TOML_BOOL, &options.enable_join_key},
-            {CONFIG_SECTION_UPDATES, "update_server", TOML_STRING, &options.update_server_url},
-            {CONFIG_SECTION_UPDATES, "enable_updates", TOML_BOOL, &options.enable_updates},
+            // Named for the old self-updater, which it replaced; its update_server is now ignored
+            {CONFIG_SECTION_UPDATES, "enable_updates", TOML_BOOL, &options.check_for_updates},
         };
 
         TOMLError error;
@@ -105,6 +96,7 @@ int start(size_t args, void *argp)
             LogLn("Config parse error on line %d: %s", error.line, error.message);
             // The lines before the error may have been applied: treat the whole config as unread
             memset(&options, 0, sizeof(options));
+            options.check_for_updates = 1;
             success = 0;
         }
         else
@@ -113,14 +105,7 @@ int start(size_t args, void *argp)
         }
     }
 
-    if (success)
-    {
-        if (launch_args && !launch_args->updated)
-            if (options.enable_updates && options.update_server_url)
-                if (TryUpdateAndInstall(options.update_server_url))
-                    TryRestartModule();
-    }
-    else
+    if (!success)
     {
         LogLn("Failed to read config file, options are unset");
         if (read_result == READ_FILE_TOO_BIG)
@@ -278,26 +263,33 @@ int start(size_t args, void *argp)
 
         LogLn("User agent: %s", UserAgent);
 
-        char *msg_buf = __builtin_alloca(sizeof(SUCCESS_MESSAGE_WITHOUT_PW));
-
-        if (options.enable_join_key)
+        // Before the popup, which mentions a newer release
+        int new_major = 0, new_minor = 0;
+        int new_release = 0;
+        if (options.check_for_updates)
         {
-            if (!join_key_randomized)
-            {
-                strcpy(msg_buf, SUCCESS_MESSAGE_WITH_PW);
-            }
-            else
-            {
-                strcpy(msg_buf, SUCCESS_MESSAGE_RANDOM_PW);
-            }
+            new_release = CheckForNewRelease(&new_major, &new_minor) == 1;
+            if (new_release)
+                LogLn("Patchwork %d.%d is available", new_major, new_minor);
         }
         else
         {
-            strcpy(msg_buf, SUCCESS_MESSAGE_WITHOUT_PW);
+            LogLn("Update check is off");
         }
 
-        ReplaceNext(msg_buf, 'X', game_digit);
-        WriteFile("/dev_hdd0/tmp/wm_request", msg_buf, strlen(msg_buf));
+        // webMAN MOD shows this popup, URL-encoded
+        const char *lobby_line = !options.enable_join_key ? "Lobby%20password%20is%20disabled"
+                                 : join_key_randomized    ? "Lobby%20password%20has%20been%20randomized"
+                                                          : "Lobby%20password%20has%20been%20set";
+        char update_line[64] = "";
+        if (new_release)
+            Snprintf(update_line, sizeof(update_line), "%%0APatchwork%%20%d.%d%%20is%%20out%%20on%%20GitHub",
+                     new_major, new_minor);
+
+        char popup[256];
+        Snprintf(popup, sizeof(popup), "/popup.ps3?Patchwork%%20%s.%s%%20Loaded%%20for%%20LBP%c%%0A%s%s&icon=8&snd=5",
+                 MAJOR_STR, MINOR_STR, game_digit, lobby_line, update_line);
+        WriteFile("/dev_hdd0/tmp/wm_request", popup, strlen(popup));
 
         ApplyGamePatches(patches, patch_count);
     }

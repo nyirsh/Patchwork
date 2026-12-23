@@ -15,7 +15,6 @@ typedef struct
     char *join_key;
     char *digest_key;
     int enable_join_key;
-    char *update_server_url;
     int enable_updates;
 } Options;
 
@@ -38,7 +37,6 @@ static TOMLResult parse(const char *text)
         {"patchwork", "join_key", TOML_STRING, &options.join_key},
         {"patchwork", "digest_key", TOML_STRING, &options.digest_key},
         {"patchwork", "enable_join_key", TOML_BOOL, &options.enable_join_key},
-        {"updates", "update_server", TOML_STRING, &options.update_server_url},
         {"updates", "enable_updates", TOML_BOOL, &options.enable_updates},
     };
     return TOMLParse(buf, keys, sizeof(keys) / sizeof(keys[0]), &error);
@@ -61,7 +59,6 @@ static void test_example_config(void)
     CHECK_STR(options.digest_key, "CustomServerDigest");
     CHECK_STR(options.join_key, "password123");
     CHECK(options.enable_join_key == 1);
-    CHECK_STR(options.update_server_url, "http://10.0.0.1:8000/update");
     CHECK(options.enable_updates == 1);
 }
 
@@ -72,7 +69,6 @@ static void test_missing_keys_stay_unset(void)
     CHECK(options.join_key == NULL);
     CHECK(options.digest_key == NULL);
     CHECK(options.enable_join_key == 0);
-    CHECK(options.update_server_url == NULL);
     CHECK(options.enable_updates == 0);
 }
 
@@ -164,7 +160,8 @@ static void test_full_buffer(void)
 }
 
 // Every key at the longest prx.c accepts (URLs 69 characters, the digest 18), plus a long join key
-// fits with room to spare: the old 312-byte buffer turned configs like this one away
+// fits with room to spare: the old 312-byte buffer turned configs like this one away. It keeps the
+// self-updater's update_server, as older configs do: it's no longer a key, so it's ignored.
 static void test_longest_config(void)
 {
     char url[70];
@@ -193,8 +190,8 @@ static void test_longest_config(void)
     CHECK(parse(text) == TOML_OK);
     CHECK_STR(options.server_url, url);
     CHECK_STR(options.resource_url, url);
-    CHECK_STR(options.update_server_url, url);
     CHECK(options.enable_join_key == 1);
+    CHECK(options.enable_updates == 0);
 }
 
 // Nothing is written past the text's 0: prx.c's toml_buf is on the stack

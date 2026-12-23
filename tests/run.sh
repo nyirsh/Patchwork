@@ -11,4 +11,7 @@ failed=0
 # Without TOML_ERROR_MESSAGES, as the plugin is built
 cc $CFLAGS -o "$out/toml" test_toml.c ../src/toml/toml.c
 "$out/toml" || failed=1
+
+cc $CFLAGS -o "$out/release" test_release.c ../src/release.c
+"$out/release" || failed=1
 exit $failed

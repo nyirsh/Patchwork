@@ -1,152 +1,239 @@
+#include <stdint.h>
+#include <string.h>
+
+#include <sys/memory.h>
+#include <netex/net.h>
+#include <cell/http.h>
+#include <cell/ssl.h>
+
 #include "update.h"
+#include "release.h"
+#include "globals.h"
+#include "tools/util.h"
 
-// hash as a lowercase hex string, like the one the server sends: hex holds 64 characters and a 0
-static void HashToHex(const unsigned char *hash, char *hex) {
-    const char *digits = "0123456789abcdef";
-    for (int i = 0; i < CELL_SHA256_DIGEST_SIZE; i++) {
-        hex[i * 2] = digits[hash[i] >> 4];
-        hex[i * 2 + 1] = digits[hash[i] & 0xF];
-    }
-    hex[CELL_SHA256_DIGEST_SIZE * 2] = '\0';
+// The pools libssl and libhttp work in. sys_memory_allocate hands out 64 KB pages.
+#define SSL_POOL_SIZE (256 * 1024)
+#define HTTP_POOL_SIZE (128 * 1024)
+
+// tag_name comes early in GitHub's answer, after the release's URLs and its author: stop reading
+// once it's in, or once this much has come without it
+#define RELEASE_JSON_LIMIT 4096
+
+static size_t RoundUpTo64K(size_t size)
+{
+    return (size + SIZE_64K - 1) & ~(size_t)(SIZE_64K - 1);
 }
 
-// Whether the server's hex hash is ours, in either case
-static int SameHash(const char *server, const char *ours) {
-    size_t i = 0;
-    for (; ours[i]; i++) {
-        if (tolower((unsigned char)server[i]) != ours[i])
-            return 0; // Also stops at the end of a shorter server hash
-    }
-    return server[i] == '\0';
+static void *Allocate(size_t size)
+{
+    sys_addr_t address = 0;
+    if (sys_memory_allocate(RoundUpTo64K(size), SYS_MEMORY_PAGE_SIZE_64K, &address) != CELL_OK)
+        return NULL;
+    return (void *)address;
 }
 
-// Header code is ugly, can be cleaned up if we had a heap allocator
-// return 0 if we are up to date, 1 if we downloaded a new update, and 2 for an error
-// TODO: We need some kind of logging that can send stuff to stdout and a log file
-int DownloadUpdate(void *pool, size_t pool_size, char *server_url) {
-    int err = 0;
+static void Free(void *pointer)
+{
+    if (pointer)
+        sys_memory_free((sys_addr_t)pointer);
+}
 
-    LogLn("\nstart download update\n");
-    if (!pool || pool_size <= 0) {
-        LogLn("ERROR: invalid pool size");
-        return 2; // Invalid pool, immediately fail
+// Sends the request and copies the tag out of GitHub's answer. Returns 1 when it was found.
+static int FetchLatestTag(CellHttpClientId client, char *tag, size_t tag_size)
+{
+    char uri_pool[256];
+    CellHttpUri uri;
+    int err = cellHttpUtilParseUri(&uri, RELEASES_API_URL, uri_pool, sizeof(uri_pool), NULL);
+    if (err < 0)
+    {
+        LogLn("Update check: failed to parse the URL: 0x%08X", err);
+        return 0;
     }
 
-    HttpContext ctx = HttpContext_ctor(pool, pool_size);
-
-    HttpTransaction trans = HttpTransaction_ctor(&ctx, server_url, CELL_HTTP_METHOD_GET);
-
-    CellHttpHeader version_header = {
-        HEADER_CLIENT_VERSION, 
-        MAJOR_STR "." MINOR_STR
-    };
-
-    cellHttpRequestAddHeader(trans.trans_id, &version_header);
-    
-    HttpTransactionSendRequest(&trans);
-    if (trans.err < 0) {
-        HttpTransaction_dtor(&trans);
-        HttpContext_dtor(&ctx);
-        LogLn("ERROR: failed to make request");
-        return 2; // Request wasnt sent, immediately fail
-
+    CellHttpTransId trans;
+    err = cellHttpCreateTransaction(&trans, client, CELL_HTTP_METHOD_GET, &uri);
+    if (err < 0)
+    {
+        LogLn("Update check: failed to create the request: 0x%08X", err);
+        return 0;
     }
 
-    CellHttpHeader hash_header;
-    size_t required = 0;
-    
-    // Initial pass to get buffer size, this is dumb but sony said so
-    trans.err = cellHttpResponseGetHeader(trans.trans_id, NULL, HEADER_SPRX_HASH, NULL, NULL, &required);
-    if (trans.err < 0) {
-        LogLn("ERROR: transaction error");
-        err = 2;
+    int found = 0;
+    int32_t status = 0;
+    size_t length = 0;
+    static char json[RELEASE_JSON_LIMIT + 1];
+    CellHttpHeader accept = {"Accept", "application/vnd.github+json"};
+    cellHttpRequestAddHeader(trans, &accept);
+
+    // The TLS handshake happens here, so a firmware that can't talk to GitHub fails here
+    err = cellHttpSendRequest(trans, NULL, 0, NULL);
+    if (err < 0)
+    {
+        LogLn("Update check: request to GitHub failed: 0x%08X", err);
+        goto done;
     }
 
-    char header_pool[required];
-    trans.err = cellHttpResponseGetHeader(
-        trans.trans_id, 
-        &hash_header, 
-        HEADER_SPRX_HASH,
-        header_pool, 
-        required, 
-        &required
-    );
-
-    if (trans.err < 0) {
-        err = 2;
-        LogLn("ERROR: transaction error 2");
+    err = cellHttpResponseGetStatusCode(trans, &status);
+    if (err < 0 || status != 200)
+    {
+        LogLn("Update check: GitHub answered %d (0x%08X)", (int)status, err);
+        goto done;
     }
 
-    if (trans.status_code == 204) {
-        err = 0;
-    }
+    while (length < RELEASE_JSON_LIMIT)
+    {
+        size_t received = 0;
+        err = cellHttpRecvResponse(trans, json + length, RELEASE_JSON_LIMIT - length, &received);
+        if (err < 0)
+        {
+            LogLn("Update check: failed to read GitHub's answer: 0x%08X", err);
+            goto done;
+        }
+        if (received == 0)
+            break;
+        length += received;
+        json[length] = '\0';
 
-    if (trans.status_code == 200) {
-        unsigned char hash_buf[CELL_SHA256_DIGEST_SIZE];
-        HttpDownloadFile(&ctx, &trans, DOWNLOAD_PATH, hash_buf);
-
-        char downloaded_hash[CELL_SHA256_DIGEST_SIZE * 2 + 1];
-        HashToHex(hash_buf, downloaded_hash);
-        LogLn("Server's hash:     %s", hash_header.value);
-        LogLn("Downloaded's hash: %s", downloaded_hash);
-
-        if (SameHash(hash_header.value, downloaded_hash)) {
-            err = 1;
-        } else {
-            err = 2;
-            LogLn("ERROR: hash mismatch");
+        if (FindReleaseTag(json, tag, tag_size))
+        {
+            found = 1;
+            break;
         }
     }
 
-    HttpTransaction_dtor(&trans);
-    HttpContext_dtor(&ctx);
+    if (!found)
+        LogLn("Update check: no tag_name in the first %d bytes of GitHub's answer", (int)length);
 
-    return err;
+done:
+    cellHttpDestroyTransaction(trans);
+    return found;
 }
 
-int InstallUpdate(char *path) {
-    return CopyFile(DOWNLOAD_PATH, path);
-}
+int CheckForNewRelease(int *major, int *minor)
+{
+    int result = -1;
+    void *ssl_pool = NULL;
+    void *http_pool = NULL;
+    char *certs = NULL;
+    int net_up = 0, ssl_up = 0, http_up = 0, https_up = 0, client_up = 0;
+    CellHttpClientId client;
+    CellHttpsData ca_list;
+    size_t certs_size = 0;
+    char tag[32];
+    int latest_major, latest_minor;
 
-// Perhaps leave network and mempool initialization to caller
-int TryUpdateAndInstall(char *url) {
-    if (sys_net_initialize_network() == 0) {
-        return 2;
+    int err = sys_net_initialize_network();
+    if (err < 0)
+    {
+        LogLn("Update check: failed to start networking: 0x%08X", err);
+        goto end;
+    }
+    net_up = 1;
+
+    ssl_pool = Allocate(SSL_POOL_SIZE);
+    http_pool = Allocate(HTTP_POOL_SIZE);
+    if (!ssl_pool || !http_pool)
+    {
+        LogLn("Update check: out of memory");
+        goto end;
     }
 
-    sys_addr_t http_pool = NULL;
-    sys_memory_allocate(SIZE_64K, SYS_MEMORY_PAGE_SIZE_64K, &http_pool);
-    int err = DownloadUpdate((void *)http_pool, SIZE_64K, url);
-    sys_memory_free(http_pool);
-    sys_net_finalize_network();
-
-    if (err == 1) {
-        InstallUpdate("/dev_hdd0/plugins/patchwork.sprx");
+    // Something else using libssl or libhttp already would lose them when this ends them: leave
+    // it alone and skip the check
+    err = cellSslInit(ssl_pool, SSL_POOL_SIZE);
+    if (err < 0)
+    {
+        LogLn("Update check: failed to start libssl: 0x%08X", err);
+        goto end;
     }
-    if (err == 2) {
-        LogLn("Update failed");
-        ERROR_DIALOG("Failed to update patchwork");
+    ssl_up = 1;
+
+    // The firmware's own list of trusted certificate authorities
+    err = cellSslCertificateLoader(CELL_SSL_LOAD_CERT_ALL, NULL, 0, &certs_size);
+    if (err < 0 || certs_size == 0)
+    {
+        LogLn("Update check: failed to size the certificate list: 0x%08X", err);
+        goto end;
     }
-    if (err == 1) {
-        LogLn("No patchwork update available");
+    certs = Allocate(certs_size);
+    if (!certs)
+    {
+        LogLn("Update check: out of memory for %d bytes of certificates", (int)certs_size);
+        goto end;
     }
-
-    return err;
-}
-
-int TryRestartModule() {
-    LogLn("Restarting module");
-
-    int result = 0;
-    sys_prx_id_t my_id = sys_prx_get_my_module_id();
-    sys_prx_id_t new_prx_id = sys_prx_load_module(INSTALL_PATH, 0, NULL);
-
-    PatchworkLaunchArgs args = { my_id, 1 };
-
-    int ret = sys_prx_start_module(new_prx_id, 1, &args, &result, 0, NULL);
-    if (ret < CELL_OK) {
-        ERROR_DIALOG("Failed to restart patchwork");
+    err = cellSslCertificateLoader(CELL_SSL_LOAD_CERT_ALL, certs, certs_size, NULL);
+    if (err < 0)
+    {
+        LogLn("Update check: failed to load the certificate list: 0x%08X", err);
+        goto end;
     }
 
-    return ret;
+    err = cellHttpInit(http_pool, HTTP_POOL_SIZE);
+    if (err < 0)
+    {
+        LogLn("Update check: failed to start libhttp: 0x%08X", err);
+        goto end;
+    }
+    http_up = 1;
+
+    ca_list.ptr = certs;
+    ca_list.size = certs_size;
+    err = cellHttpsInit(1, &ca_list);
+    if (err < 0)
+    {
+        LogLn("Update check: failed to start HTTPS: 0x%08X", err);
+        goto end;
+    }
+    https_up = 1;
+
+    err = cellHttpCreateClient(&client);
+    if (err < 0)
+    {
+        LogLn("Update check: failed to create an HTTP client: 0x%08X", err);
+        goto end;
+    }
+    client_up = 1;
+
+    // GitHub's API turns away requests without a User-Agent
+    cellHttpClientSetUserAgent(client, "Patchwork/" MAJOR_STR "." MINOR_STR);
+    cellHttpClientSetConnTimeout(client, UPDATE_CHECK_TIMEOUT_USEC);
+    cellHttpClientSetSendTimeout(client, UPDATE_CHECK_TIMEOUT_USEC);
+    cellHttpClientSetRecvTimeout(client, UPDATE_CHECK_TIMEOUT_USEC);
+
+    if (!FetchLatestTag(client, tag, sizeof(tag)))
+        goto end;
+
+    if (!ParseReleaseVersion(tag, &latest_major, &latest_minor))
+    {
+        LogLn("Update check: can't read a version from the tag \"%s\"", tag);
+        goto end;
+    }
+
+    LogLn("Update check: latest release is %s", tag);
+    if (IsNewerVersion(latest_major, latest_minor, PATCHWORK_VERSION_MAJOR, PATCHWORK_VERSION_MINOR))
+    {
+        *major = latest_major;
+        *minor = latest_minor;
+        result = 1;
+    }
+    else
+    {
+        result = 0;
+    }
+
+end:
+    if (client_up)
+        cellHttpDestroyClient(client);
+    if (https_up)
+        cellHttpsEnd();
+    if (http_up)
+        cellHttpEnd();
+    if (ssl_up)
+        cellSslEnd();
+    Free(certs);
+    Free(http_pool);
+    Free(ssl_pool);
+    if (net_up)
+        sys_net_finalize_network();
+    return result;
 }

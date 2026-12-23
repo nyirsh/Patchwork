@@ -41,6 +41,10 @@ to fix some of the many security vulnerabilities the games have.
 
 Additional features include being able to patch the game's server URL and digest key.
 
+At startup, Patchwork also asks GitHub for its latest release over HTTPS, and the popup it shows
+through webMAN MOD says when a newer one is out. It downloads nothing. To turn the check off, set
+`enable_updates = false` under `[updates]` in `patchwork.toml`.
+
 ## Future Fixes
 
 > [!NOTE]

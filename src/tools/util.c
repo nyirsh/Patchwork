@@ -117,19 +117,3 @@ void LogLn(const char *fmt, ...)
 
     WriteLog(print_buf, print_len);
 }
-
-void ReplaceNext(char *str, char target, char c)
-{
-    size_t i = 0;
-    while (str[i] != target)
-    {
-        if (str[i] == '\0')
-        {
-            return;
-        }
-
-        i++;
-    }
-
-    str[i] = c;
-}

@@ -20,8 +20,6 @@
 
 char *TrimEnd(char *str);
 
-void ReplaceNext(char *str, char target, char c);
-
 void Print(const char *fmt, ...);
 void PrintLn(const char *fmt, ...);
 
