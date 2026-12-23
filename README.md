@@ -1,6 +1,6 @@
 # Patchwork
 
-> TLDR: if you're looking to play LBP online, *safely*.
+> TLDR: if you're looking to play LBP online, _safely_.
 > Check out the latest version of [Refresher](https://github.com/LittleBigRefresh/Refresher/releases/latest),
 > Bonsai's official patcher.
 
@@ -9,17 +9,17 @@ to fix some of the many security vulnerabilities the games have.
 
 ## Current Fixes
 
-1. **Disabling P2P script syncing**  
+1. **Disabling P2P script syncing**
 
    Removes remote script downloading between clients;  
    patching the ability to send malicious scripts to joined players.
- 
-2. **Join Request verification**  
+
+2. **Join Request verification**
 
    Improves logic around the handling of join requests;  
    patching force-join by disallowing auto-join for those not explicitly invited.
 
-3. **Custom XXTea key for packets** (Optional)  
+3. **Custom XXTea key for packets** (Optional)
 
    Sets a custom key used to encrypt network packets;  
    prevents anyone without the same key from being able to join/be joined by others.
@@ -27,6 +27,7 @@ to fix some of the many security vulnerabilities the games have.
 Additional features include being able to patch the game's server URL and digest key.
 
 ## Future Fixes
+
 > [!NOTE]
 > All known major security vulnerabilities are addressed by Patchwork.
 
@@ -74,6 +75,5 @@ You can also use `patchwork_url.txt` and `patchwork_digest.txt` to patch to a cu
 and for having a workable example of reading/writing process memory using various syscalls.
 
 [WebMAN-MOD](https://github.com/aldostools/webMAN-MOD) For having a printf library with all the stuff that doesn't work cut out
-
 
 Media Molecule, for making games worth patching.
