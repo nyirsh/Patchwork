@@ -73,6 +73,27 @@ spec:
                 set -euo pipefail
                 ln -s /usr/local/cell/real/Tools/data .
                 make
+      - name: test
+        runAfter:
+          - fetch
+        workspaces:
+          - name: source
+            workspace: source
+        taskSpec:
+          workspaces:
+            - name: source
+          steps:
+            - name: test
+              image: docker.io/library/gcc:latest
+              workingDir: "$(workspaces.source.path)"
+              env:
+                # LeakSanitizer needs ptrace, which containers usually don't allow
+                - name: ASAN_OPTIONS
+                  value: "detect_leaks=0"
+              script: |
+                #!/usr/bin/env bash
+                set -euo pipefail
+                ./tests/run.sh
       - name: go-build
         runAfter:
           - fetch
@@ -112,6 +133,7 @@ spec:
       - name: upload-artifacts
         runAfter:
           - patch-generate
+          - test
         workspaces:
           - name: source
             workspace: source
