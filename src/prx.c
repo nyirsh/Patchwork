@@ -75,6 +75,7 @@ int start(size_t args, void *argp)
 
     LoadAllModules();
     InitLogger();
+    LogLn("Patchwork " MAJOR_STR "." MINOR_STR " starting");
 
     char toml_buf[312];
     PatchworkConfigOptions options = {};
