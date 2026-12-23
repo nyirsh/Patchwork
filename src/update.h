@@ -11,7 +11,6 @@
 #include "http/http.h"
 #include "tools/fs.h"
 #include "globals.h"
-#include "toml/helper.h"
 
 #define DOWNLOAD_PATH "/dev_hdd0/plugins/patchwork/patchwork.sprx"
 #define INSTALL_PATH "/dev_hdd0/plugins/patchwork.sprx"

@@ -210,8 +210,8 @@ int start(size_t args, void *argp)
     }
     else
     {
-        char game_num_str[4];
-        UIntToStr(game_num_str, 4, game, 10);
+        // GameNumber values are all single digits
+        char game_num_str[2] = {'0' + game, '\0'};
 
         LogLn("Selected patches for LBP%s", game_num_str); // LBP4 is in fact possible
 

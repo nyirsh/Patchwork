@@ -1,5 +1,25 @@
 #include "update.h"
 
+// hash as a lowercase hex string, like the one the server sends: hex holds 64 characters and a 0
+static void HashToHex(const unsigned char *hash, char *hex) {
+    const char *digits = "0123456789abcdef";
+    for (int i = 0; i < CELL_SHA256_DIGEST_SIZE; i++) {
+        hex[i * 2] = digits[hash[i] >> 4];
+        hex[i * 2 + 1] = digits[hash[i] & 0xF];
+    }
+    hex[CELL_SHA256_DIGEST_SIZE * 2] = '\0';
+}
+
+// Whether the server's hex hash is ours, in either case
+static int SameHash(const char *server, const char *ours) {
+    size_t i = 0;
+    for (; ours[i]; i++) {
+        if (tolower((unsigned char)server[i]) != ours[i])
+            return 0; // Also stops at the end of a shorter server hash
+    }
+    return server[i] == '\0';
+}
+
 // Header code is ugly, can be cleaned up if we had a heap allocator
 // return 0 if we are up to date, 1 if we downloaded a new update, and 2 for an error
 // TODO: We need some kind of logging that can send stuff to stdout and a log file
@@ -65,19 +85,16 @@ int DownloadUpdate(void *pool, size_t pool_size, char *server_url) {
         unsigned char hash_buf[CELL_SHA256_DIGEST_SIZE];
         HttpDownloadFile(&ctx, &trans, DOWNLOAD_PATH, hash_buf);
 
-        LogLn(hash_header.value);
-        // Compare string hash provided by server to raw digest in `hash_buf`
-        for (int i = 0; i < 32; i++) {
-            uint8_t server_byte =
-                StrToInt(hash_header.value + (i * 2), 2, 16);
-            if (server_byte != hash_buf[i]) {
-                err = 2;
-                LogLn("ERROR: hash mismatch");
-                break;
-            }
-            if (i == 31) {
-                err = 1;
-            }
+        char downloaded_hash[CELL_SHA256_DIGEST_SIZE * 2 + 1];
+        HashToHex(hash_buf, downloaded_hash);
+        LogLn("Server's hash:     %s", hash_header.value);
+        LogLn("Downloaded's hash: %s", downloaded_hash);
+
+        if (SameHash(hash_header.value, downloaded_hash)) {
+            err = 1;
+        } else {
+            err = 2;
+            LogLn("ERROR: hash mismatch");
         }
     }
 
