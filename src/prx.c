@@ -117,7 +117,8 @@ int start(size_t args, void *argp) {
     };
     if (options.digest_key) {
         ServerDigest = TrimEnd(options.digest_key);
-        LogLn("Digest Key: %s", ServerDigest);
+        // Not the key itself: the log can end up shared
+        LogLn("Digest key set (%d characters)", (int)strlen(ServerDigest));
     }
 
     // Init patch generics
