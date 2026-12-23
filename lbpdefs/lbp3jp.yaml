@@ -21,3 +21,10 @@ patches:
   - symbol: LBP3JPScriptHook
     offset: 0x001CFB08
     type: hook
+# As in lbp3.yaml
+resource_url:
+  load: 0x002F04B8
+  register: 5
+  skip_scheme: true
+  branch: 0x002F04C4
+  format: 0x002F05E0

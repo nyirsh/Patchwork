@@ -1,3 +1,6 @@
+# Each server gets a patch of its own. primary_url is the server; optional: https_url (defaults to
+# primary_url), custom_digest, and resource_url, where resources (/r/<hash>) are fetched from
+# instead (http://, at most 69 characters)
 servers:
   - name: Beacon
     owner: LBP Union

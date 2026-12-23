@@ -29,6 +29,7 @@ SYS_MODULE_START(start);
 typedef struct PatchworkConfigOptions
 {
     char *server_url;
+    char *resource_url;
     char *join_key;
     char *digest_key;
     int enable_join_key;
@@ -89,6 +90,7 @@ int start(size_t args, void *argp)
         // String values are left inside toml_buf, which lives until start() returns
         TOMLKey keys[] = {
             {CONFIG_SECTION_MAIN, "server_url", TOML_STRING, &options.server_url},
+            {CONFIG_SECTION_MAIN, "resource_url", TOML_STRING, &options.resource_url},
             {CONFIG_SECTION_MAIN, "join_key", TOML_STRING, &options.join_key},
             {CONFIG_SECTION_MAIN, "digest_key", TOML_STRING, &options.digest_key},
             {CONFIG_SECTION_MAIN, "enable_join_key", TOML_BOOL, &options.enable_join_key},
@@ -152,6 +154,38 @@ int start(size_t args, void *argp)
             too_long = 1;
         }
     }
+    // Optional: where resources (/r/<hash>) are fetched from instead of server_url. An empty one counts
+    // as unset, and a / at the end is removed, as the game adds "/r/<hash>"
+    int resource_url_set = 0;
+    if (options.resource_url)
+    {
+        char *url = TrimEnd(options.resource_url);
+        size_t length = strlen(url);
+        if (length > 0 && url[length - 1] == '/')
+            url[--length] = '\0';
+
+        if (length == 0)
+            ; // unset
+        else if (strncmp(url, "http://", strlen("http://")) != 0)
+        {
+            // LBP2 and LBP3 write "http://" themselves, in front of the host
+            LogLn("Not using the resource URL: it has to start with http://");
+            ERROR_DIALOG("The resource URL in the Patchwork configuration has to start with http://, and was not applied!");
+        }
+        // Formatted into a buffer the game sized for its own server, which is no longer than this
+        else if (length < sizeof(ResourceURL))
+        {
+            strcpy(ResourceURL, url);
+            resource_url_set = 1;
+            LogLn("Resource URL: %s", ResourceURL);
+        }
+        else
+        {
+            LogLn("Not using the resource URL: it's %d characters, and at most %d fit",
+                  (int)length, (int)sizeof(ResourceURL) - 1);
+            too_long = 1;
+        }
+    }
     if (options.digest_key)
     {
         char *digest = TrimEnd(options.digest_key);
@@ -171,7 +205,7 @@ int start(size_t args, void *argp)
     }
     if (too_long)
     {
-        ERROR_DIALOG("The server URL or digest key in the Patchwork configuration is too long, and was not applied!");
+        ERROR_DIALOG("A URL or the digest key in the Patchwork configuration is too long, and was not applied!");
     }
 
     // Init patch generics
@@ -185,24 +219,35 @@ int start(size_t args, void *argp)
         patches = LBP1Patches;
         patch_count = LBP1PatchesCount;
         ScriptHookInstruction = RelativeBranch(LBP1ScriptHook, (void *)LBP1_RESOURCE_CHECK_OFFSET);
+        if (resource_url_set) // LBP1 uses the whole URL, "http://" included
+            SetResourceURLInstructions(LBP1_RESOURCE_URL_REGISTER, 0, 0, 0);
         break;
     case BUILD_LBP2:
         patches = LBP2Patches;
         patch_count = LBP2PatchesCount;
         NotificationEnableInstruction = 0x38000000; // li r0, 0
         ScriptHookInstruction = RelativeBranch(LBP2ScriptHook, (void *)LBP2_RESOURCE_CHECK_OFFSET);
+        if (resource_url_set)
+            SetResourceURLInstructions(LBP2_RESOURCE_URL_REGISTER, 1, LBP2_RESOURCE_URL_BRANCH_OFFSET,
+                                       LBP2_RESOURCE_URL_FORMAT_OFFSET);
         break;
     case BUILD_LBP3:
         patches = LBP3Patches;
         patch_count = LBP3PatchesCount;
         NotificationEnableInstruction = 0x38600000; // li r3, 0
         ScriptHookInstruction = RelativeBranch(LBP3ScriptHook, (void *)LBP3_RESOURCE_CHECK_OFFSET);
+        if (resource_url_set)
+            SetResourceURLInstructions(LBP3_RESOURCE_URL_REGISTER, 1, LBP3_RESOURCE_URL_BRANCH_OFFSET,
+                                       LBP3_RESOURCE_URL_FORMAT_OFFSET);
         break;
     case BUILD_LBP3_JP:
         patches = LBP3JPPatches;
         patch_count = LBP3JPPatchesCount;
         NotificationEnableInstruction = 0x38600000;
         ScriptHookInstruction = RelativeBranch(LBP3JPScriptHook, (void *)LBP3_JP_RESOURCE_CHECK_OFFSET);
+        if (resource_url_set)
+            SetResourceURLInstructions(LBP3_JP_RESOURCE_URL_REGISTER, 1, LBP3_JP_RESOURCE_URL_BRANCH_OFFSET,
+                                       LBP3_JP_RESOURCE_URL_FORMAT_OFFSET);
         break;
     default:
         // TODO: Procedurally build a partial patch list by scanning memory for common values

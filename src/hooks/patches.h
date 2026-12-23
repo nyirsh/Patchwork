@@ -42,6 +42,10 @@ extern size_t LBP3JPPatchesCount;
 extern uint32_t ScriptHookInstruction;
 extern uint32_t NotificationEnableInstruction;
 
+// resource_url, "http://<host>[/<path>]", with no / at the end
+extern char ResourceURL[LBP_PS3_PROD_URL_LENGTH];
+void SetResourceURLInstructions(int reg, int skip_scheme, uint32_t branch_offset, uint32_t format_offset);
+
 void ApplyGamePatches(GamePatch *patches, size_t count);
 
 GameBuild GetLBPGameBuild();

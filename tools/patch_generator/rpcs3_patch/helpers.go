@@ -2,6 +2,7 @@ package rpcs3_patch
 
 import (
 	"debug/elf"
+	"fmt"
 
 	"git.valtek.uk/HugeSpaceship/patchwork/tools/patch_generator"
 )
@@ -107,6 +108,16 @@ func MakePatches(elfFile *elf.File, game patch_generator.Game, servers []patch_g
 		}
 		if server.CustomDigest != "" {
 			serverPatches = append(serverPatches, CUtf8Patch(game.Offsets.DigestKey, server.CustomDigest))
+		}
+		if server.ResourceURL != "" {
+			if game.ResourceURL == nil {
+				panic(fmt.Sprintf("server %s has a resource_url, but %s has no resource_url site", server.Name, game.Name))
+			}
+			resourcePatches, err := MakeResourceURLPatch(*game.ResourceURL, server.ResourceURL)
+			if err != nil {
+				panic(fmt.Sprintf("server %s: %v", server.Name, err))
+			}
+			serverPatches = append(serverPatches, resourcePatches...)
 		}
 
 		patches[game.PPUHash][server.Name+" Custom Server"] = RPCS3Patch{

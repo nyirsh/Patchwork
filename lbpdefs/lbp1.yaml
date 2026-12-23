@@ -28,3 +28,8 @@ patches:
   - symbol: LBP1ScriptHook
     offset: 0x00081BC8
     type: hook
+# Where resource URLs are formed, for servers with a resource_url (see src/offsets.h):
+# the call to get_server_url(0), whose full URL gets "/r/<hash>" appended
+resource_url:
+  load: 0x00080F3C
+  register: 3

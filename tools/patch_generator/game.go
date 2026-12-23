@@ -26,6 +26,8 @@ type Game struct {
 	TitleIDs     []string           `yaml:"title_ids"`
 	PPUHash      string             `yaml:"ppu_hash"`
 	Patches      []Patch            `yaml:"patches"`
+	// Where resource URLs are formed, for servers with a resource_url
+	ResourceURL *ResourceURLSite `yaml:"resource_url"`
 }
 
 type GameAddressOffsets struct {
@@ -42,6 +44,9 @@ type Server struct {
 	PrimaryURL   string `yaml:"primary_url"`
 	HttpsURL     string `yaml:"https_url"`
 	CustomDigest string `yaml:"custom_digest"`
+	// Optional: where resources (/r/<hash>) are fetched from instead of PrimaryURL. "http://", at most
+	// 69 characters, as in the plugin's resource_url
+	ResourceURL string `yaml:"resource_url"`
 	Name         string `yaml:"name"`
 	Owner        string `yaml:"owner"`
 	Description  string `yaml:"description"`
@@ -49,4 +54,19 @@ type Server struct {
 
 type Servers struct {
 	Servers []Server `yaml:"servers"`
+}
+
+// ResourceURLSite is where a build forms a resource's URL, <server>/r/<hash> (see src/offsets.h, which
+// patches the same functions at other instructions). A server's resource_url replaces the server there.
+type ResourceURLSite struct {
+	// Replaced with a code cave that points Register at the resource URL, kept in the cave
+	Load     uint32 `yaml:"load"`
+	Register uint32 `yaml:"register"`
+	// Whether the game writes "http://" itself, in front of the host: the cave then holds the rest
+	SkipScheme bool `yaml:"skip_scheme"`
+	// Unless 0: an instruction before Load that would skip it, replaced with a nop
+	Nop uint32 `yaml:"nop"`
+	// Unless 0: replaced with a branch to Format, past the game's own choice of server
+	Branch uint32 `yaml:"branch"`
+	Format uint32 `yaml:"format"`
 }

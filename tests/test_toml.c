@@ -11,6 +11,7 @@
 typedef struct
 {
     char *server_url;
+    char *resource_url;
     char *join_key;
     char *digest_key;
     int enable_join_key;
@@ -33,6 +34,7 @@ static TOMLResult parse(const char *text)
     // Keep in step with the table in src/prx.c
     TOMLKey keys[] = {
         {"patchwork", "server_url", TOML_STRING, &options.server_url},
+        {"patchwork", "resource_url", TOML_STRING, &options.resource_url},
         {"patchwork", "join_key", TOML_STRING, &options.join_key},
         {"patchwork", "digest_key", TOML_STRING, &options.digest_key},
         {"patchwork", "enable_join_key", TOML_BOOL, &options.enable_join_key},
@@ -99,12 +101,23 @@ static void test_escapes(void)
 static void test_other_sections_and_unknown_keys_ignored(void)
 {
     CHECK(parse("[patchwork]\n"
-                "resource_url = \"http://cdn/\"\n"
+                "lobby_name = \"pod\"\n"
                 "server_url = \"http://a/lbp\"\n"
                 "[other]\n"
                 "server_url = \"http://wrong/\"\n"
                 "count = 3\n") == TOML_OK);
     CHECK_STR(options.server_url, "http://a/lbp");
+}
+
+// resource_url is optional: prx.c leaves resources on server_url without it
+static void test_resource_url(void)
+{
+    CHECK(parse("[patchwork]\nserver_url = \"http://a/lbp\"\nresource_url = \"http://cdn.example.com/lbp/\"\n") == TOML_OK);
+    CHECK_STR(options.server_url, "http://a/lbp");
+    CHECK_STR(options.resource_url, "http://cdn.example.com/lbp/");
+
+    CHECK(parse("[patchwork]\nserver_url = \"http://a/lbp\"\n") == TOML_OK);
+    CHECK(options.resource_url == NULL);
 }
 
 // The same key name in [updates] isn't [patchwork]'s, and the other way round
@@ -178,6 +191,7 @@ int main(void)
     RUN(test_crlf_bom_and_comments);
     RUN(test_escapes);
     RUN(test_other_sections_and_unknown_keys_ignored);
+    RUN(test_resource_url);
     RUN(test_sections_kept_apart);
     RUN(test_errors);
     RUN(test_full_buffer);

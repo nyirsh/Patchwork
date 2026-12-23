@@ -111,6 +111,7 @@ spec:
                 git config --global --add safe.directory $(workspaces.source.path)
                 go get ./tools/patch_generator/cmd/patch_generator
                 go build -o patchgen ./tools/patch_generator/cmd/patch_generator
+                go test ./tools/...
       - name: patch-generate
         runAfter:
           - go-build

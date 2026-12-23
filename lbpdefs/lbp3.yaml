@@ -28,3 +28,11 @@ patches:
   - symbol: LBP3ScriptHook
     offset: 0x001CFC6C
     type: hook
+# Where resource URLs are formed, for servers with a resource_url (see src/offsets.h): the host in r5,
+# then a branch to the "http://%s/r/%s" sprintf, past the game's own res<x>. hosts
+resource_url:
+  load: 0x002F3978
+  register: 5
+  skip_scheme: true
+  branch: 0x002F3984
+  format: 0x002F3AA0
