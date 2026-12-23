@@ -30,7 +30,7 @@ int ReadFile(const char *path, char *buf, int buf_size)
     {
         LogLn("%s is too big: %d bytes, at most %d fit", path, (int)stat.st_size, buf_size - 1);
         cellFsClose(fp);
-        return 0;
+        return READ_FILE_TOO_BIG;
     }
 
     // One byte short of the buffer, so it always ends in a 0

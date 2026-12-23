@@ -4,9 +4,9 @@
 
 #include "test.h"
 #include "toml/toml.h"
+#include "globals.h"
 
-// The size of prx.c's toml_buf: ReadFile fills at most one byte less, then a 0
-#define CONFIG_BUF_SIZE 312
+// CONFIG_BUF_SIZE is the size of prx.c's toml_buf: ReadFile fills at most one byte less, then a 0
 
 typedef struct
 {
@@ -163,6 +163,40 @@ static void test_full_buffer(void)
     CHECK_STR(options.server_url, "http://a/lbp");
 }
 
+// Every key at the longest prx.c accepts (URLs 69 characters, the digest 18), plus a long join key
+// fits with room to spare: the old 312-byte buffer turned configs like this one away
+static void test_longest_config(void)
+{
+    char url[70];
+    memcpy(url, "http://", 7);
+    memset(url + 7, 'u', sizeof(url) - 8);
+    url[sizeof(url) - 1] = '\0';
+
+    char text[2 * CONFIG_BUF_SIZE];
+    int len = snprintf(text, sizeof(text),
+                       "# Patchwork configuration\n"
+                       "[patchwork]\n"
+                       "server_url = \"%s\"\n"
+                       "resource_url = \"%s\"\n"
+                       "digest_key = \"dddddddddddddddddd\"\n"
+                       "join_key = \"jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj\"\n"
+                       "enable_join_key = true\n"
+                       "\n"
+                       "[updates]\n"
+                       "update_server = \"%s\"\n"
+                       "enable_updates = false\n",
+                       url, url, url);
+    CHECK(len > 312);
+    // Leaves room for comments as long as the rest
+    CHECK(2 * len < CONFIG_MAX_SIZE);
+
+    CHECK(parse(text) == TOML_OK);
+    CHECK_STR(options.server_url, url);
+    CHECK_STR(options.resource_url, url);
+    CHECK_STR(options.update_server_url, url);
+    CHECK(options.enable_join_key == 1);
+}
+
 // Nothing is written past the text's 0: prx.c's toml_buf is on the stack
 static void test_no_writes_past_text(void)
 {
@@ -195,6 +229,7 @@ int main(void)
     RUN(test_sections_kept_apart);
     RUN(test_errors);
     RUN(test_full_buffer);
+    RUN(test_longest_config);
     RUN(test_no_writes_past_text);
     return test_summary("toml");
 }

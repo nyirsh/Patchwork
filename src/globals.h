@@ -9,6 +9,10 @@
 #define MAIN_CONFIG_PATH "/dev_hdd0/plugins/patchwork/patchwork.toml"
 #define CONFIG_SECTION_MAIN "patchwork"
 #define CONFIG_SECTION_UPDATES "updates"
+// The largest config file Patchwork reads, in bytes: room for every key at its longest, with
+// comments to spare. Its buffer, on start()'s stack, has one more byte for the closing 0.
+#define CONFIG_MAX_SIZE 1023
+#define CONFIG_BUF_SIZE (CONFIG_MAX_SIZE + 1)
 
 #define SIZE_64K (64 * 1024)
 

@@ -81,10 +81,11 @@ int start(size_t args, void *argp)
         INFO_DIALOG("Patchwork has been updated to version " STR(PATCHWORK_VERSION_MAJOR) "." STR(PATCHWORK_VERSION_MINOR));
     }
 
-    char toml_buf[312];
+    char toml_buf[CONFIG_BUF_SIZE];
     PatchworkConfigOptions options = {};
 
-    int success = ReadFile(MAIN_CONFIG_PATH, toml_buf, sizeof(toml_buf));
+    int read_result = ReadFile(MAIN_CONFIG_PATH, toml_buf, sizeof(toml_buf));
+    int success = read_result > 0;
     if (success)
     {
         // String values are left inside toml_buf, which lives until start() returns
@@ -122,7 +123,10 @@ int start(size_t args, void *argp)
     else
     {
         LogLn("Failed to read config file, options are unset");
-        ERROR_DIALOG("Failed to read the Patchwork configuration!");
+        if (read_result == READ_FILE_TOO_BIG)
+            ERROR_DIALOG("The Patchwork configuration is too big: it can be at most " STR(CONFIG_MAX_SIZE) " bytes. Shorten or remove its comments.");
+        else
+            ERROR_DIALOG("Failed to read the Patchwork configuration!");
     }
 
     // Update needed static patch pointers
