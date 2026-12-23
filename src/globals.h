@@ -9,7 +9,6 @@
 #define MAIN_CONFIG_PATH "/dev_hdd0/plugins/patchwork/patchwork.toml"
 #define CONFIG_SECTION_MAIN "patchwork"
 #define CONFIG_SECTION_UPDATES "updates"
-#define CONFIG_ENTRY_COUNT 6
 
 #define SIZE_64K (64 * 1024)
 

@@ -12,7 +12,6 @@
 #include "hooks/patches.h"
 #include "hooks/script-block.h"
 
-#include "toml/helper.h"
 #include "tools/printf.h"
 #include "tools/util.h"
 #include "tools/modules.h"
@@ -22,8 +21,6 @@
 #include "globals.h"
 
 #include "toml/toml.h"
-#include "toml/keymap.h"
-#include "toml/tokenizer.h"
 
 SYS_MODULE_INFO(PatchworkLBP, 0, PATCHWORK_VERSION_MAJOR, PATCHWORK_VERSION_MINOR);
 SYS_MODULE_START(start);
@@ -84,25 +81,32 @@ int start(size_t args, void *argp)
     int success = ReadFile(MAIN_CONFIG_PATH, toml_buf, sizeof(toml_buf));
     if (success)
     {
-        Lexer l = MakeLexer(toml_buf);
-        TOMLEntry entries[CONFIG_ENTRY_COUNT];
-        TOMLReadBuffer(&l, entries, CONFIG_ENTRY_COUNT);
-
-        LogLn("Parsed config file buffer");
-
-        TOMLKeyMap key_map[] = {
-            {CONFIG_SECTION_MAIN, "server_url", TOML_TYPE_STRING, &options.server_url},
-            {CONFIG_SECTION_MAIN, "join_key", TOML_TYPE_STRING, &options.join_key},
-            {CONFIG_SECTION_MAIN, "digest_key", TOML_TYPE_STRING, &options.digest_key},
-            {CONFIG_SECTION_MAIN, "enable_join_key", TOML_TYPE_BOOL, &options.enable_join_key},
-            {CONFIG_SECTION_UPDATES, "update_server", TOML_TYPE_STRING, &options.update_server_url},
-            {CONFIG_SECTION_UPDATES, "enable_updates", TOML_TYPE_BOOL, &options.enable_updates},
+        // String values are left inside toml_buf, which lives until start() returns
+        TOMLKey keys[] = {
+            {CONFIG_SECTION_MAIN, "server_url", TOML_STRING, &options.server_url},
+            {CONFIG_SECTION_MAIN, "join_key", TOML_STRING, &options.join_key},
+            {CONFIG_SECTION_MAIN, "digest_key", TOML_STRING, &options.digest_key},
+            {CONFIG_SECTION_MAIN, "enable_join_key", TOML_BOOL, &options.enable_join_key},
+            {CONFIG_SECTION_UPDATES, "update_server", TOML_STRING, &options.update_server_url},
+            {CONFIG_SECTION_UPDATES, "enable_updates", TOML_BOOL, &options.enable_updates},
         };
 
-        TOMLApplyEntriesToKeyMap(entries, CONFIG_ENTRY_COUNT, key_map, CONFIG_ENTRY_COUNT);
+        TOMLError error;
+        if (TOMLParse(toml_buf, keys, sizeof(keys) / sizeof(keys[0]), &error) != TOML_OK)
+        {
+            LogLn("Config parse error on line %d: %s", error.line, error.message);
+            // The lines before the error may have been applied: treat the whole config as unread
+            memset(&options, 0, sizeof(options));
+            success = 0;
+        }
+        else
+        {
+            LogLn("Parsed config file");
+        }
+    }
 
-        LogLn("Mapped config entries to patch options");
-
+    if (success)
+    {
         if (launch_args && !launch_args->updated)
             if (options.enable_updates && options.update_server_url)
                 if (TryUpdateAndInstall(options.update_server_url))
