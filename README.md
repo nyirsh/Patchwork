@@ -184,8 +184,9 @@ For each address in [src/offsets.h](src/offsets.h), find the same code or data i
 instructions around the patch. Then:
 
 1. Add the new build's addresses to `src/offsets.h`, as a block of its own.
-2. Add its patch list to `src/hooks/patches.c`, a `GameNumber` for it in `src/globals.h`, and a check
-   that recognises it to `GetLBPGameNumber`.
+2. Add its patch list to `src/hooks/patches.c`, a `GameBuild` for it in `src/globals.h` (and which
+   game it is to `GameSeries`), a check that recognises it to `GetLBPGameBuild`, and a `case` for it
+   in `start()` in `src/prx.c`.
 3. Add its script blocker to `src/hooks/script-block.s` and its force-join fix to
    `src/hooks/forcejoin-patch.s`. Their branch targets are absolute addresses in the game's code,
    so they have to be redone for the new build, not copied.

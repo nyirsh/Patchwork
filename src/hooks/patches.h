@@ -10,12 +10,14 @@
 #include "forcejoin-patch.h"
 
 // Maybe we can add other patch types later, this is all i need for now
-typedef enum PatchType {
+typedef enum PatchType
+{
     DIRECT,
-    INDIRECT,    
+    INDIRECT,
 } PatchType;
 
-typedef struct GamePatch {
+typedef struct GamePatch
+{
     uint32_t offset;
     void *source;
     size_t size;
@@ -42,6 +44,6 @@ extern uint32_t NotificationEnableInstruction;
 
 void ApplyGamePatches(GamePatch *patches, size_t count);
 
-GameNumber GetLBPGameNumber();
+GameBuild GetLBPGameBuild();
 
-#endif //PATCHES_H
+#endif // PATCHES_H

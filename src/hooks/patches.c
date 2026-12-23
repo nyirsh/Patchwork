@@ -62,29 +62,39 @@ size_t LBP2PatchesCount = sizeof(LBP2Patches) / sizeof(GamePatch);
 size_t LBP3PatchesCount = sizeof(LBP3Patches) / sizeof(GamePatch);
 size_t LBP3JPPatchesCount = sizeof(LBP3JPPatches) / sizeof(GamePatch);
 
-void ApplyGamePatches(GamePatch *patches, size_t count) {
-    for (size_t i = 0; i < count; i++) {
+void ApplyGamePatches(GamePatch *patches, size_t count)
+{
+    for (size_t i = 0; i < count; i++)
+    {
         if (patches[i].offset == 0)
             break;
 
-        if (patches[i].type == INDIRECT) {
+        if (patches[i].type == INDIRECT)
+        {
             void *source = *(void **)patches[i].source;
-            if (source) {
+            if (source)
+            {
                 LogLn("Applying indirect patch to offset 0x%X", patches[i].offset);
                 memcpy((void *)patches[i].offset, source, patches[i].size);
             }
         }
-        else if (patches[i].source) {
+        else if (patches[i].source)
+        {
             LogLn("Applying direct patch to offset 0x%X", patches[i].offset);
             memcpy((void *)patches[i].offset, patches[i].source, patches[i].size);
         }
     }
 }
 
-GameNumber GetLBPGameNumber() {
-    if (((char *)LBP1_USER_AGENT_OFFSET)[15] == '$') return GAME_LBP1;
-    if (((char *)LBP2_USER_AGENT_OFFSET)[18] == '2') return GAME_LBP2;
-    if (((char *)LBP3_USER_AGENT_OFFSET)[18] == '2') return GAME_LBP3;
-    if (((char *)LBP3_JP_USER_AGENT_OFFSET)[18] == '2') return GAME_LBP3_JP;
-    return GAME_UNKNOWN;
+GameBuild GetLBPGameBuild()
+{
+    if (((char *)LBP1_USER_AGENT_OFFSET)[15] == '$')
+        return BUILD_LBP1;
+    if (((char *)LBP2_USER_AGENT_OFFSET)[18] == '2')
+        return BUILD_LBP2;
+    if (((char *)LBP3_USER_AGENT_OFFSET)[18] == '2')
+        return BUILD_LBP3;
+    if (((char *)LBP3_JP_USER_AGENT_OFFSET)[18] == '2')
+        return BUILD_LBP3_JP;
+    return BUILD_UNKNOWN;
 }

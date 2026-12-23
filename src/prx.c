@@ -178,27 +178,27 @@ int start(size_t args, void *argp)
     GamePatch *patches = NULL;
     size_t patch_count = 0;
 
-    GameNumber game = GetLBPGameNumber();
-    switch (game)
+    GameBuild build = GetLBPGameBuild();
+    switch (build)
     {
-    case GAME_LBP1:
+    case BUILD_LBP1:
         patches = LBP1Patches;
         patch_count = LBP1PatchesCount;
         ScriptHookInstruction = RelativeBranch(LBP1ScriptHook, (void *)LBP1_RESOURCE_CHECK_OFFSET);
         break;
-    case GAME_LBP2:
+    case BUILD_LBP2:
         patches = LBP2Patches;
         patch_count = LBP2PatchesCount;
         NotificationEnableInstruction = 0x38000000; // li r0, 0
         ScriptHookInstruction = RelativeBranch(LBP2ScriptHook, (void *)LBP2_RESOURCE_CHECK_OFFSET);
         break;
-    case GAME_LBP3:
+    case BUILD_LBP3:
         patches = LBP3Patches;
         patch_count = LBP3PatchesCount;
         NotificationEnableInstruction = 0x38600000; // li r3, 0
         ScriptHookInstruction = RelativeBranch(LBP3ScriptHook, (void *)LBP3_RESOURCE_CHECK_OFFSET);
         break;
-    case GAME_LBP3_JP:
+    case BUILD_LBP3_JP:
         patches = LBP3JPPatches;
         patch_count = LBP3JPPatchesCount;
         NotificationEnableInstruction = 0x38600000;
@@ -209,21 +209,20 @@ int start(size_t args, void *argp)
         break;
     }
 
-    if (!game)
+    if (!build)
     {
         ERROR_DIALOG("Failed to detect game, your online is not safe!");
     }
     else
     {
-        // The game's number in the user agent and the popup. GameNumber values are single digits,
-        // but GAME_LBP3_JP (4) is a build of LBP3, not a fourth game
-        char game_num_str[2] = {game == GAME_LBP3_JP ? '3' : '0' + game, '\0'};
+        // Which LittleBigPlanet this is, for the user agent and the popup
+        char game_digit = '0' + GameSeries(build);
 
-        LogLn("Selected patches for LBP%s%s", game_num_str, game == GAME_LBP3_JP ? " (JP)" : "");
+        LogLn("Selected patches for LBP%c%s", game_digit, build == BUILD_LBP3_JP ? " (JP)" : "");
 
         char user_agent[64];
         Snprintf(user_agent, sizeof(user_agent),
-                 "PatchworkLBP%c %s.%s %s", *game_num_str, MAJOR_STR, MINOR_STR,
+                 "PatchworkLBP%c %s.%s %s", game_digit, MAJOR_STR, MINOR_STR,
                  options.enable_join_key ? "" : "NK"); // NK = No Key, otherwise empty
 
         UserAgent = user_agent;
@@ -248,7 +247,7 @@ int start(size_t args, void *argp)
             strcpy(msg_buf, SUCCESS_MESSAGE_WITHOUT_PW);
         }
 
-        ReplaceNext(msg_buf, 'X', *game_num_str);
+        ReplaceNext(msg_buf, 'X', game_digit);
         WriteFile("/dev_hdd0/tmp/wm_request", msg_buf, strlen(msg_buf));
 
         ApplyGamePatches(patches, patch_count);
