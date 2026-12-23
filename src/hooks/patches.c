@@ -8,7 +8,7 @@ unsigned char *NetworkKey = NULL;
 
 uint32_t ScriptHookInstruction = 0;
 uint32_t NotificationEnableInstruction = 0;
-static uint8_t LBP1PlaylistOverride = 1;
+uint8_t LBP1PlaylistOverride = 1;
 
 // Not in start()'s config buffer, like the other strings: the game reads it from here for as long as
 // it runs. The plugin's memory stays in place after start() returns, as the script hooks rely on too.
@@ -86,6 +86,8 @@ size_t LBP3JPPatchesCount = sizeof(LBP3JPPatches) / sizeof(GamePatch);
 
 void ApplyGamePatches(GamePatch *patches, size_t count)
 {
+    sys_pid_t thisPid = sys_process_getpid();
+
     for (size_t i = 0; i < count; i++)
     {
         if (patches[i].offset == 0)
@@ -97,13 +99,13 @@ void ApplyGamePatches(GamePatch *patches, size_t count)
             if (source)
             {
                 LogLn("Applying indirect patch to offset 0x%X", patches[i].offset);
-                memcpy((void *)patches[i].offset, source, patches[i].size);
+                WriteProcessMemory(thisPid, (void *)patches[i].offset, source, patches[i].size);
             }
         }
         else if (patches[i].source)
         {
             LogLn("Applying direct patch to offset 0x%X", patches[i].offset);
-            memcpy((void *)patches[i].offset, patches[i].source, patches[i].size);
+            WriteProcessMemory(thisPid, (void *)patches[i].offset, patches[i].source, patches[i].size);
         }
     }
 }

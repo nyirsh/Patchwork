@@ -3,7 +3,10 @@
 
 #include <stddef.h>
 
+#include <sys/process.h>
+
 #include "../tools/util.h"
+#include "../tools/memory.h"
 #include "../offsets.h"
 #include "../globals.h"
 

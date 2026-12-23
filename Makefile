@@ -90,5 +90,4 @@ else
 run: install
 	curl http://$(PS3_IP)/play.ps3
 endif
-	
 
