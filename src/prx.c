@@ -215,10 +215,11 @@ int start(size_t args, void *argp)
     }
     else
     {
-        // GameNumber values are all single digits
-        char game_num_str[2] = {'0' + game, '\0'};
+        // The game's number in the user agent and the popup. GameNumber values are single digits,
+        // but GAME_LBP3_JP (4) is a build of LBP3, not a fourth game
+        char game_num_str[2] = {game == GAME_LBP3_JP ? '3' : '0' + game, '\0'};
 
-        LogLn("Selected patches for LBP%s", game_num_str); // LBP4 is in fact possible
+        LogLn("Selected patches for LBP%s%s", game_num_str, game == GAME_LBP3_JP ? " (JP)" : "");
 
         char user_agent[64];
         Snprintf(user_agent, sizeof(user_agent),
