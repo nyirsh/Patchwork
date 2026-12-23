@@ -3,6 +3,7 @@
 #include <string.h>
 #include <sys/prx.h>
 #include <sys/sys_time.h>
+#include <sys/random_number.h>
 #include <sys/memory.h>
 
 #include <cell/hash/libsha256.h>
@@ -36,28 +37,32 @@ typedef struct PatchworkConfigOptions
     int enable_updates;
 } PatchworkConfigOptions;
 
+// Fills hash_buf (32 bytes) with the key lobbies are encrypted with: the join key's SHA-256, or random
+// bytes when there's no join key, so the lobby can't be joined. Returns 1 when it's random.
 int CopyHashedJoinKey(unsigned char *hash_buf, char *join_key)
 {
-    int is_randomized = 0;
-
     if (join_key)
-    {
         join_key = TrimEnd(join_key);
+
+    if (join_key && join_key[0] != '\0')
+    {
         // Hash the lobby password so we get an unrecoverable string of a fixed length
         cellSha256Digest(join_key, strlen(join_key), hash_buf);
+        return 0;
     }
-    else
+
+    // No join key, or an empty one: an empty one would hash to the same key for everyone
+    if (sys_get_random_number(hash_buf, CELL_SHA256_DIGEST_SIZE) != CELL_OK)
     {
-        // Generate random key
+        // Not as unguessable, but still unlike anyone else's
+        LogLn("Couldn't get random bytes for the join key, using the time");
         sys_time_sec_t sec = 0;
         sys_time_nsec_t nsec = 0;
         sys_time_get_current_time(&sec, &nsec);
         uint64_t combined_time = nsec + sec;
         cellSha256Digest(&combined_time, sizeof(uint64_t), hash_buf);
-        is_randomized = 1;
     }
-
-    return is_randomized;
+    return 1;
 }
 
 int start(size_t args, void *argp)
