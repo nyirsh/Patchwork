@@ -37,7 +37,7 @@ BailLBP2:
 .global LBP3ScriptHook
 LBP3ScriptHook:
     cmpwi r3, 0
-    bne BailLBP3 # Fail resource load
+    bne BailLBP3 # Offline: the original returns 0 here too
 
     lbz r3, 0x23(r29) # 0x23 bytes in is the resource type
     cmpwi cr7, r3, RESOURCE_TYPE_SCRIPT
@@ -45,7 +45,9 @@ LBP3ScriptHook:
 
     ba 0x1CFC78 # continue to original function
 BailLBP3:
-    ba 0x1CFD10
+    # Return 0, "not fetching it": the callers then mark the resource as failed (error 9, or 119
+    # when offline). Returning 1 told them a download had started, so nothing ever finished or failed it.
+    ba 0x1CFCA8
 
 # Same as LBP3ScriptHook with some different jump offsets
 .global LBP3JPScriptHook
@@ -59,4 +61,4 @@ LBP3JPScriptHook:
     
     ba 0x1CFB14
 BailLBP3JP:
-    ba 0x1CFBAC
+    ba 0x1CFB44 # Return 0, as in LBP3ScriptHook
