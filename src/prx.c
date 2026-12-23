@@ -65,6 +65,11 @@ int CopyHashedJoinKey(unsigned char *hash_buf, char *join_key)
 
 int start(size_t args, void *argp)
 {
+    LoadAllModules();
+    InitLogger();
+    LogLn("Patchwork " MAJOR_STR "." MINOR_STR " starting");
+
+    // After InitLogger: it empties the log file, and nothing reaches the file before it
     PatchworkLaunchArgs *launch_args = NULL;
     if (args > 0 && argp)
     {
@@ -72,10 +77,6 @@ int start(size_t args, void *argp)
         LogLn("PRX was reloaded from PRX ID: %d", launch_args->old_process);
         INFO_DIALOG("Patchwork has been updated to version " STR(PATCHWORK_VERSION_MAJOR) "." STR(PATCHWORK_VERSION_MINOR));
     }
-
-    LoadAllModules();
-    InitLogger();
-    LogLn("Patchwork " MAJOR_STR "." MINOR_STR " starting");
 
     char toml_buf[312];
     PatchworkConfigOptions options = {};
