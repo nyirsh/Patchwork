@@ -67,8 +67,18 @@ $(PRX_TARGET): $(SYM_TARGET)
 $(SPRX_TARGET): $(PRX_TARGET)
 	$(MAKE_SPRX) $(PRX_TARGET) $(SPRX_TARGET) --game
 
+# The PS3 app (app/), carrying the plugin: app/build/patchwork-app.pkg. With PS3DK's CMake toolchain
+# file, from its source tree: the nyirsh/vitals-ps3-sdk image's by default
+PS3DK_TOOLCHAIN ?= /opt/ps3dk-src/cmake/ps3-ppu-toolchain.cmake
+
+app: $(SPRX_TARGET)
+	@# The package's rule doesn't see the plugin change: without the old package, it's built again
+	rm -f app/build/patchwork-app.pkg app/build/patchwork-app.gnpdrm.pkg
+	PS3DEV=$(PS3DEV) cmake -Wno-deprecated -S app -B app/build -DCMAKE_TOOLCHAIN_FILE=$(PS3DK_TOOLCHAIN)
+	PS3DEV=$(PS3DEV) cmake --build app/build
+
 clean:
-	rm -rf $(OBJS_DIR) $(PRX_TARGET) $(SYM_TARGET) $(SPRX_TARGET) patchgen patchwork-rpcs3-patch.yml
+	rm -rf $(OBJS_DIR) $(PRX_TARGET) $(SYM_TARGET) $(SPRX_TARGET) patchgen patchwork-rpcs3-patch.yml app/build
 
 patch-tool:
 	go build -o patchgen ./tools/patch_generator/cmd/patch_generator
@@ -76,7 +86,7 @@ patch-tool:
 patches: $(PRX_TARGET) patch-tool
 	./patchgen -input ./$(PRX_TARGET) -config ./lbpdefs -output ./patchwork-rpcs3-patch.yml
 
-.PHONY: all clean print-version patch-tool patches install run
+.PHONY: all app clean print-version patch-tool patches install run
 
 ifeq ($(OS),WINDOWS_NT)
 install: $(SPRX_TARGET)

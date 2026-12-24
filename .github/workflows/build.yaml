@@ -20,7 +20,7 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-      - name: Plugin tests (config parser, release check)
+      - name: Plugin and app tests
         run: tests/run.sh
       - uses: actions/setup-go@v6
         with:
@@ -29,7 +29,7 @@ jobs:
         run: go test ./tools/...
 
   build:
-    name: Build plugin
+    name: Build plugin and app
     runs-on: ubuntu-latest
     # PS3DK, the open-source PS3 SDK. Pinned by digest: bump it on purpose, and check the plugin still
     # builds the same (sys_net is called through PS3DK's internal __ps3dk_raw_* names, see update.c)
@@ -44,6 +44,9 @@ jobs:
         run: scripts/install-make-sprx.sh
       - name: Build
         run: make
+      # The app's packages, with the plugin built above inside them
+      - name: Build the app
+        run: make app
       - name: Size
         run: |
           {
@@ -54,6 +57,8 @@ jobs:
             echo '```'
             "$PS3DEV/ppu/bin/powerpc64-ps3-elf-size" patchwork.prx
             echo '```'
+            echo
+            echo "patchwork-app.pkg: $(stat -c %s app/build/patchwork-app.pkg) bytes"
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
@@ -61,6 +66,8 @@ jobs:
           path: |
             patchwork-signed.sprx
             patchwork.prx
+            app/build/patchwork-app.pkg
+            app/build/patchwork-app.gnpdrm.pkg
           if-no-files-found: error
 
   # The RPCS3 patch takes the hooks' code from the built patchwork.prx
@@ -81,6 +88,8 @@ jobs:
         run: |
           go build -o patchgen ./tools/patch_generator/cmd/patch_generator
           ./patchgen -input ./patchwork.prx -config ./lbpdefs -output ./patchwork-rpcs3-patch.yml
+      - name: The app's packages beside the plugin
+        run: mv app/build/patchwork-app.pkg app/build/patchwork-app.gnpdrm.pkg .
       - name: Version
         id: info
         run: |
@@ -94,4 +103,6 @@ jobs:
             patchwork-signed.sprx
             patchwork.prx
             patchwork-rpcs3-patch.yml
+            patchwork-app.pkg
+            patchwork-app.gnpdrm.pkg
           if-no-files-found: error
