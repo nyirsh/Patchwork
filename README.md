@@ -207,15 +207,25 @@ Then open a pull request.
 
 ## Building
 
-Patchwork has a couple of dependencies:
+Patchwork builds with [PS3DK](https://github.com/FirebirdTA01/PS3DK), an open-source PS3 SDK with
+the official SDK's API. The easiest way is the `nyirsh/vitals-ps3-sdk` image, which has PS3DK, on any
+computer with Docker (x86-64 or ARM):
 
-- The official PS3 SDK. Version 4.75 is recommended, but others can probably be used.
-- A working version of `make`. This can generally be any build of `make`, but in the case of Windows, MSYS2 MINGW64's `make` is known to work.
-- `scetool` is required for signing, if desired
+```sh
+docker run --rm -v "$PWD":/src -w /src nyirsh/vitals-ps3-sdk \
+    sh -c 'scripts/install-make-sprx.sh && PS3DEV=/opt/ps3dk-src/stage/ps3dev make'
+```
 
-Once you've got everything set up, it should just be as easy as running `make` in the project directory, which should build an SPRX.
+Elsewhere, set `PS3DEV` to where PS3DK is installed. `scripts/install-make-sprx.sh` (Debian or Ubuntu,
+as root) builds PSL1GHT's `make_sprx` as `psl1ght-make_sprx`, which signs the plugin like a game's
+module: PS3DK's own `make_sprx` can't.
 
-The CI pipeline should be a clearer example of how to do this.
+`make` builds `patchwork-signed.sprx`, the plugin, and `patchwork.prx`, the unsigned module that
+`make patches` (with Go installed) turns into the RPCS3 patch, `patchwork-rpcs3-patch.yml`. There's no
+fake-signed `.sprx` any more: fake-signed modules shut down a PS3 running HEN.
+`tests/run.sh` runs the plugin's tests on your computer, with any C compiler.
+
+On GitHub, pushing a tag (or starting the Build workflow by hand) builds all three; they're in the run's artifacts.
 
 ## Installation
 

@@ -6,6 +6,13 @@
 #include <cell/http.h>
 #include <cell/ssl.h>
 
+// PS3DK's sys_net_initialize_network_ex() and sys_net_finalize_network() wrap the firmware's in code
+// that needs newlib and pthreads, which a module can't use: call the firmware's own, as the Sony SDK did
+extern int __ps3dk_raw_sys_net_initialize_network_ex(sys_net_initialize_parameter_t *param);
+extern int __ps3dk_raw_sys_net_finalize_network(void);
+#define sys_net_initialize_network_ex __ps3dk_raw_sys_net_initialize_network_ex
+#define sys_net_finalize_network __ps3dk_raw_sys_net_finalize_network
+
 #include "update.h"
 #include "release.h"
 #include "globals.h"

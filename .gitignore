@@ -7,6 +7,7 @@ patchwork-signed.sprx
 patchwork.sym
 patchwork-rpcs3-patch.yml
 patch-generator
+patchgen
 
 # SCETool
 scetool.exe

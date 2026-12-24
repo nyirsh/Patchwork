@@ -32,13 +32,19 @@ func MakePatches(elfFile *elf.File, game patch_generator.Game, servers []patch_g
 				if section == nil {
 					panic("section not found")
 				}
+				// The symbol's address, as an offset into .text: the SDK puts .text at 0, PSL1GHT after
+				// the module info
+				if sym.Value < section.Addr || sym.Value >= section.Addr+section.Size {
+					panic(fmt.Sprintf("%s is outside .text", sym.Name))
+				}
+				start := int64(sym.Value - section.Addr)
 				switch patch.Type {
 				case patch_generator.Overwrite:
 					if patch.Length == 0 {
 						panic("patch length cannot be zero for an overwrite")
 					}
 					gameHook := make([]byte, patch.Length*4)
-					n, err := section.ReadAt(gameHook, int64(sym.Value))
+					n, err := section.ReadAt(gameHook, start)
 					if err != nil {
 						panic(err)
 					}
@@ -58,7 +64,7 @@ func MakePatches(elfFile *elf.File, game patch_generator.Game, servers []patch_g
 							panic("invalid patch length")
 						}
 					} else {
-						gameHook, err = patch_generator.GetHook(elfFile.Section(".text"), sym.Value)
+						gameHook, err = patch_generator.GetHook(section, uint64(start))
 						if err != nil {
 							panic(err)
 						}

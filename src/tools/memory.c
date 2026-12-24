@@ -12,13 +12,13 @@ int UseSyscalls = true;
 
 int sys_dbg_write_process_memory(sys_pid_t pid, void *destination, void *source, size_t size)
 {
-    system_call_4(905, pid, (uintptr_t)destination, size, (uintptr_t)source);
+    lv2syscall4(905, pid, (uintptr_t)destination, size, (uintptr_t)source);
     return_to_user_prog(int);
 }
 
 int sys_dbg_read_process_memory(sys_pid_t pid, void *destination, void *source, size_t size)
 {
-    system_call_4(904, pid, (uintptr_t)destination, size, (uintptr_t)source);
+    lv2syscall4(904, pid, (uintptr_t)destination, size, (uintptr_t)source);
     return_to_user_prog(int);
 }
 

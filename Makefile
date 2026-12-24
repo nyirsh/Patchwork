@@ -2,8 +2,14 @@ include ./config.mk
 
 .DEFAULT_GOAL := all
 
+# Only the targets that build need PS3DK
+ifeq ($(wildcard $(CC)),)
+ifneq ($(filter-out print-version clean patch-tool,$(or $(MAKECMDGOALS),all)),)
+$(error PS3DK's compiler isn't in $(PS3DEV): set PS3DEV to where PS3DK is, or build in the nyirsh/vitals-ps3-sdk image)
+endif
+endif
+
 SRC_DIR  = src
-OBJ_DIR  = build
 OBJS_DIR = objs
 
 SRC_DIRS = \
@@ -14,20 +20,16 @@ SRC_DIRS = \
 
 PRX_TARGET = patchwork.prx
 
-PPU_LIBS = \
-	$(CELL_TARGET_PATH)/ppu/lib/fno-exceptions/fno-rtti/libc.a \
-	$(CELL_TARGET_PATH)/ppu/lib/hash/libsha256.a \
-	$(CELL_TARGET_PATH)/ppu/lib/libhttp_util_stub.a \
-	$(CELL_TARGET_PATH)/ppu/lib/libhttp_stub.a \
-	$(CELL_TARGET_PATH)/ppu/lib/libssl_stub.a \
-	$(CELL_TARGET_PATH)/ppu/lib/libnet_stub.a \
+PPU_LIBS = -lsha256 -lhttp_util_stub -lhttp_stub -lssl_stub -lnet_stub
 
-PPU_PRX_LDFLAGS = -zgenprx -zgenstub -lio_stub -lfs_stub \
-	-lsysutil_stub -lsysmodule_stub -Wl,--strip-unused-data
+# GNU ld has no --strip-unused-data: -mprx already drops unused sections with --gc-sections
+PPU_PRX_LDFLAGS = -zgenprx -lio_stub -lfs_stub -lsysutil_stub -lsysmodule_stub \
+	-Wl,-Map,$(OBJS_DIR)/$(basename $(PRX_TARGET)).map
 
-SPRX_TARGET  = $(basename $(PRX_TARGET))-signed.sprx
-FSPRX_TARGET = $(basename $(PRX_TARGET))-fake-signed.sprx
-SYM_TARGET   = $(basename $(PRX_TARGET)).sym
+# The signed module, for consoles and RPCS3. There's no fake-signed one any more: fake-signed
+# modules shut a HEN console down as they load
+SPRX_TARGET = $(basename $(PRX_TARGET))-signed.sprx
+SYM_TARGET  = $(basename $(PRX_TARGET)).sym
 
 C_SRCS := $(foreach d,$(SRC_DIRS),$(wildcard $(d)/*.c))
 ASM_SRCS := $(foreach d,$(SRC_DIRS),$(wildcard $(d)/*.s))
@@ -50,36 +52,37 @@ $(OBJS_DIR)/%.ppu.o: %.s
 print-version:
 	$(info ${PATCHWORK_VERSION_MAJOR}.${PATCHWORK_VERSION_MINOR})
 
-all: $(SPRX_TARGET) $(FSPRX_TARGET)
+all: $(SPRX_TARGET)
 
+# -mprx links the module and has prx-gen turn it into a PRX
 $(SYM_TARGET): $(OBJS)
 	@mkdir -p $(dir $@)
 	$(LD) -mprx $(OBJS) $(PPU_PRX_LDFLAGS) $(PPU_LIBS) -o $@
+	prx-gen check $@
 
 $(PRX_TARGET): $(SYM_TARGET)
 	cp $(SYM_TARGET) $(PRX_TARGET)
 
+# Patchwork is loaded into the game's process, so it's signed like a game's module (the game auth ID)
 $(SPRX_TARGET): $(PRX_TARGET)
-	$(SCETOOL) -0 SELF -1 FALSE -s TRUE -2 0007 -3 1010000001000003 -4 01000002 -j FALSE -5 APP -A 0001000000000000 -6 0003005000000000 -c SPRX -9 00000000000000000000000000000000000000000000003B0000000100002000 -g $(SPRX_TARGET) -e $(PRX_TARGET) $(SPRX_TARGET)
-
-$(FSPRX_TARGET): $(PRX_TARGET)
-	$(MAKE_FSELF) $(PRX_TARGET) $(FSPRX_TARGET)
+	$(MAKE_SPRX) $(PRX_TARGET) $(SPRX_TARGET) --game
 
 clean:
-	rm -rf $(OBJS_DIR) $(PRX_TARGET) $(SYM_TARGET) $(SPRX_TARGET) $(FSPRX_TARGET)
+	rm -rf $(OBJS_DIR) $(PRX_TARGET) $(SYM_TARGET) $(SPRX_TARGET) patchgen patchwork-rpcs3-patch.yml
 
 patch-tool:
-	go build -o patch-generator/patch-generator ./patch-generator
+	go build -o patchgen ./tools/patch_generator/cmd/patch_generator
 
 patches: $(PRX_TARGET) patch-tool
-	./patch-generator/patch-generator -input ./patchwork.prx -config ./lbpdefs -output ./patchwork-rpcs3-patch.yml
+	./patchgen -input ./$(PRX_TARGET) -config ./lbpdefs -output ./patchwork-rpcs3-patch.yml
 
+.PHONY: all clean print-version patch-tool patches install run
 
 ifeq ($(OS),WINDOWS_NT)
 install: $(SPRX_TARGET)
 	pwsh .\scripts\install.ps1 -PS3IP $(PS3_IP)
 else
-install:
+install: $(SPRX_TARGET)
 	curl -T ./$(SPRX_TARGET) ftp://$(PS3_IP)/dev_hdd0/plugins/patchwork.sprx
 endif
 
@@ -90,4 +93,3 @@ else
 run: install
 	curl http://$(PS3_IP)/play.ps3
 endif
-

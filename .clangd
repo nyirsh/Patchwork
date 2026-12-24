@@ -1,9 +1,8 @@
 CompileFlags:
   Add:
-    - "-I/usr/local/cell/target/common/include"
-    - "-I/usr/local/cell/target/ppu/include"
+    - "-I/usr/local/ps3dev/ps3dk/ppu/include"
     - "-DPATCHWORK_VERSION_MAJOR=0" # CLANGD PLEASE
     - "-DPATCHWORK_VERSION_MINOR=0" # SHUT UP
-  Compiler: /usr/local/cell/host-win32/ppu/bin/ppu-lv2-gcc
+  Compiler: /usr/local/ps3dev/ppu/bin/powerpc64-ps3-elf-gcc
 Diagnostics:
   Suppress: attribute_wrong_number_arguments

@@ -1,0 +1,97 @@
+name: Build
+
+# Only when a tag is pushed, or when started by hand from the Actions tab
+on:
+  push:
+    tags:
+      - '*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Plugin tests (config parser, release check)
+        run: tests/run.sh
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Patch generator tests
+        run: go test ./tools/...
+
+  build:
+    name: Build plugin
+    runs-on: ubuntu-latest
+    # PS3DK, the open-source PS3 SDK. Pinned by digest: bump it on purpose, and check the plugin still
+    # builds the same (sys_net is called through PS3DK's internal __ps3dk_raw_* names, see update.c)
+    container:
+      image: docker.io/nyirsh/vitals-ps3-sdk@sha256:7c2e685b05d5a8dbb34b43229ad1eb0b2c5242151998c6e5d21697600448645d
+    env:
+      PS3DEV: /opt/ps3dk-src/stage/ps3dev
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Install PSL1GHT's make_sprx (signs with the game auth ID)
+        run: scripts/install-make-sprx.sh
+      - name: Build
+        run: make
+      - name: Size
+        run: |
+          {
+            echo "### patchwork-signed.sprx"
+            echo
+            echo "patchwork-signed.sprx: $(stat -c %s patchwork-signed.sprx) bytes, patchwork.prx: $(stat -c %s patchwork.prx) bytes"
+            echo
+            echo '```'
+            "$PS3DEV/ppu/bin/powerpc64-ps3-elf-size" patchwork.prx
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: patchwork-build
+          path: |
+            patchwork-signed.sprx
+            patchwork.prx
+          if-no-files-found: error
+
+  # The RPCS3 patch takes the hooks' code from the built patchwork.prx
+  patch:
+    name: RPCS3 patch
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v7
+        with:
+          name: patchwork-build
+      - name: Generate the patch
+        run: |
+          go build -o patchgen ./tools/patch_generator/cmd/patch_generator
+          ./patchgen -input ./patchwork.prx -config ./lbpdefs -output ./patchwork-rpcs3-patch.yml
+      - name: Version
+        id: info
+        run: |
+          major=$(sed -n 's/^PATCHWORK_VERSION_MAJOR = //p' config.mk)
+          minor=$(sed -n 's/^PATCHWORK_VERSION_MINOR = //p' config.mk)
+          echo "version=$major.$minor-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: patchwork-${{ steps.info.outputs.version }}
+          path: |
+            patchwork-signed.sprx
+            patchwork.prx
+            patchwork-rpcs3-patch.yml
+          if-no-files-found: error

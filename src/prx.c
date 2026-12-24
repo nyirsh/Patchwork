@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/prx.h>
-#include <sys/sys_time.h>
+#include <sys/lv2_syscall.h>
 #include <sys/random_number.h>
 #include <sys/memory.h>
 
@@ -38,6 +38,13 @@ typedef struct PatchworkConfigOptions
     int check_for_updates;
 } PatchworkConfigOptions;
 
+// The Sony SDK's sys_time_get_current_time(), which PS3DK doesn't have: system call 145
+static int GetCurrentTime(uint64_t *sec, uint64_t *nsec)
+{
+    lv2syscall2(145, (uintptr_t)sec, (uintptr_t)nsec);
+    return_to_user_prog(int);
+}
+
 // Fills hash_buf (32 bytes) with the key lobbies are encrypted with: the join key's SHA-256, or random
 // bytes when there's no join key, so the lobby can't be joined. Returns 1 when it's random.
 int CopyHashedJoinKey(unsigned char *hash_buf, char *join_key)
@@ -57,9 +64,9 @@ int CopyHashedJoinKey(unsigned char *hash_buf, char *join_key)
     {
         // Not as unguessable, but still unlike anyone else's
         LogLn("Couldn't get random bytes for the join key, using the time");
-        sys_time_sec_t sec = 0;
-        sys_time_nsec_t nsec = 0;
-        sys_time_get_current_time(&sec, &nsec);
+        uint64_t sec = 0;
+        uint64_t nsec = 0;
+        GetCurrentTime(&sec, &nsec);
         uint64_t combined_time = nsec + sec;
         cellSha256Digest(&combined_time, sizeof(uint64_t), hash_buf);
     }

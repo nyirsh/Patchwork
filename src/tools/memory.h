@@ -3,7 +3,7 @@
 
 #include <stdbool.h>
 #include <sys/return_code.h>
-#include <sys/syscall.h>
+#include <sys/lv2_syscall.h>
 #include <sys/sys_types.h>
 
 #define SC_COBRA_SYSCALL8                               8
