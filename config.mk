@@ -14,6 +14,8 @@ AS = $(PPU_PREFIX)as
 
 # PSL1GHT's make_sprx, which signs with a game's auth ID (PS3DK's can't): scripts/install-make-sprx.sh
 MAKE_SPRX ?= psl1ght-make_sprx
+# PS3DK's: adds the TOC restores after the plugin's calls into the firmware
+SPRXLINKER ?= sprxlinker
 
 PATCHWORK_VERSION_MAJOR = 2
 PATCHWORK_VERSION_MINOR = 0

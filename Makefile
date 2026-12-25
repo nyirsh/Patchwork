@@ -60,8 +60,17 @@ $(SYM_TARGET): $(OBJS)
 	$(LD) -mprx $(OBJS) $(PPU_PRX_LDFLAGS) $(PPU_LIBS) -o $@
 	prx-gen check $@
 
+# sprxlinker turns the nop after each call into the firmware into the TOC restore (lwz r2,40(r1)),
+# which -mprx leaves out: without it the plugin reads the wrong memory after its first such call.
+# Then it looks for .sys_proc_prx_param, which only applications have, and exits 1 for a module:
+# that one error is expected, any other stops the build (patchwork.prx is only made once it passed)
 $(PRX_TARGET): $(SYM_TARGET)
-	cp $(SYM_TARGET) $(PRX_TARGET)
+	cp $(SYM_TARGET) $@.tmp
+	@out=$$($(SPRXLINKER) $@.tmp 2>&1); status=$$?; \
+	if [ $$status -ne 0 ] && ! printf '%s' "$$out" | grep -q 'no .sys_proc_prx_param section'; then \
+		printf '%s\n' "$$out" >&2; exit $$status; \
+	fi
+	mv $@.tmp $@
 
 # Patchwork is loaded into the game's process, so it's signed like a game's module (the game auth ID)
 $(SPRX_TARGET): $(PRX_TARGET)
@@ -78,7 +87,7 @@ app: $(SPRX_TARGET)
 	PS3DEV=$(PS3DEV) cmake --build app/build
 
 clean:
-	rm -rf $(OBJS_DIR) $(PRX_TARGET) $(SYM_TARGET) $(SPRX_TARGET) patchgen patchwork-rpcs3-patch.yml app/build
+	rm -rf $(OBJS_DIR) $(PRX_TARGET) $(PRX_TARGET).tmp $(SYM_TARGET) $(SPRX_TARGET) patchgen patchwork-rpcs3-patch.yml app/build
 
 patch-tool:
 	go build -o patchgen ./tools/patch_generator/cmd/patch_generator
