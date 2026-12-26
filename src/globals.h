@@ -6,10 +6,9 @@
 
 #define BUILD_VERSION = __DATE__ ""
 
-// The config every game reads, unless it has its own: <title ID>.toml beside it (as the Vita's
-// rePatch/<title ID>/patchwork.yaml), which the app writes
+// Each game's config: <title ID>.toml here (as the Vita's rePatch/<title ID>/patchwork.yaml), which
+// the app writes. A game without one reads none
 #define CONFIG_DIR "/dev_hdd0/plugins/patchwork"
-#define MAIN_CONFIG_PATH CONFIG_DIR "/patchwork.toml"
 #define CONFIG_SECTION_MAIN "patchwork"
 #define CONFIG_SECTION_UPDATES "updates"
 // The largest config file Patchwork reads, in bytes: room for every key at its longest, with

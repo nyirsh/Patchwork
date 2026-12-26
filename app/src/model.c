@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-// The plugin's own parser, so the app reads patchwork.toml exactly as the plugin will
+// The plugin's own parser, so the app reads a game's config exactly as the plugin will
 #include "toml/toml.h"
 
 // Patchwork's README, "Supported Games"

@@ -48,7 +48,7 @@ char *sys_read(const char *path, size_t *size)
     return data;
 }
 
-// Every folder above path ("/dev_hdd0/plugins", "/dev_hdd0/plugins/patchwork" for its patchwork.toml)
+// Every folder above path ("/dev_hdd0/plugins", "/dev_hdd0/plugins/patchwork" for a game's config)
 static void make_folders(const char *path)
 {
     char folder[256];

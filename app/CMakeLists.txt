@@ -100,7 +100,7 @@ add_executable(patchwork-app
   src/model.c
   src/eboot_ps3.c
   src/hook.c
-  # The plugin's own config parser: the app reads patchwork.toml as the plugin does
+  # The plugin's own config parser: the app reads a game's config as the plugin does
   ../src/toml/toml.c
 )
 target_include_directories(patchwork-app PRIVATE src ../src)

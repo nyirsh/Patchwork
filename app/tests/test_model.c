@@ -1,4 +1,4 @@
-// The app's files, from app/src/model.c: the plugin's patchwork.toml, the saved servers, PARAM.SFO,
+// The app's files, from app/src/model.c: a game's config for the plugin, the saved servers, PARAM.SFO,
 // the releases Patchwork patches and AutoDiscover
 #include <stdlib.h>
 #include <string.h>

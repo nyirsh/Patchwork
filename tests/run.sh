@@ -15,7 +15,7 @@ cc $CFLAGS -o "$out/toml" test_toml.c ../src/toml/toml.c
 cc $CFLAGS -o "$out/release" test_release.c ../src/release.c
 "$out/release" || failed=1
 
-# The app's files (app/src/model.c): patchwork.toml, the saved servers, PARAM.SFO, AutoDiscover.
+# The app's files (app/src/model.c): a game's config, the saved servers, PARAM.SFO, AutoDiscover.
 # With TOML_ERROR_MESSAGES, as the app is built: it shows why a config can't be read
 cc $CFLAGS -DTOML_ERROR_MESSAGES=1 -o "$out/app_model" ../app/tests/test_model.c ../app/src/model.c ../src/toml/toml.c
 "$out/app_model" || failed=1

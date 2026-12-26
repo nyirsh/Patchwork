@@ -6,9 +6,8 @@
 // What the app changes:
 //   - /dev_hdd0/plugins/patchwork.sprx: the plugin this app carries, where patched EBOOTs load it from
 //     (SPRXPatcher's path, which Refresher uses too)
-//   - /dev_hdd0/plugins/patchwork/<title ID>.toml: a game's config, which the plugin reads at its start.
-//     The app never writes patchwork.toml, the plugin's config for a game without one (Refresher's):
-//     it only starts a game's settings from it
+//   - /dev_hdd0/plugins/patchwork/<title ID>.toml: a game's config, which the plugin reads at its start
+//     (a game without one gets none)
 //   - /dev_hdd0/plugins/patchwork/servers.toml: the saved servers
 //   - /dev_hdd0/game/<title ID>/USRDIR/EBOOT.BIN, when asked to patch a game: the game's own is kept in
 //     EBOOT.BIN.ORIG, and EBOOT.BIN.PATCHWORK marks the one the app wrote
@@ -37,8 +36,7 @@ typedef enum
     CONFIG_UNREADABLE,
 } ConfigState;
 
-// patchwork.toml (Refresher's, or set up by hand), which a game's settings start from: a new console's
-// settings when it has none the plugin reads
+// The settings a game not set up yet starts from: a new console's
 static PwConfig config;
 // Each game's config (<title ID>.toml), by its index in games. NONE: none yet
 static PwConfig game_config[64];
@@ -141,14 +139,12 @@ void app_load(void)
     free(text);
     unsigned saved = servers.count;
 
-    char error[128];
-    if (read_config(PW_CONFIG_PATH, &config, error, sizeof(error)) == CONFIG_READ)
-        add_unsaved_server(&config);
+    pw_config_default(&config);
 
     shown_count = 0;
     for (unsigned i = 0; i < PW_TITLE_COUNT && i < sizeof(games) / sizeof(games[0]); i++)
     {
-        char path[96];
+        char path[96], error[128];
         int there = sys_game_read(&PW_TITLES[i], &games[i]);
         game_config_path(&games[i], path, sizeof(path));
         game_config_state[i] = read_config(path, &game_config[i], error, sizeof(error));
@@ -720,8 +716,8 @@ static void leave_settings(void)
 
 static void open_game(SysGame *game);
 
-// A game's screen (its index in games), with its settings: a game not set up yet starts from
-// patchwork.toml's
+// A game's screen (its index in games), with its settings: a game not set up yet starts from a new
+// console's
 static void open_settings(unsigned game)
 {
     settings_game = game;

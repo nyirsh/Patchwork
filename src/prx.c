@@ -105,19 +105,17 @@ int start(size_t args, void *argp)
     PatchworkConfigOptions options = {};
     options.check_for_updates = 1; // On unless the config turns it off
 
-    // The game's own config when it has one, else the one every game shares
+    // The game's own config, and nothing else: a game the app hasn't set up gets none
     char title_id[10], config_path[64];
     int read_result = 0;
     if (GetTitleId(title_id) == 0)
     {
         Snprintf(config_path, sizeof(config_path), CONFIG_DIR "/%s.toml", title_id);
         read_result = ReadFile(config_path, toml_buf, sizeof(toml_buf));
-        LogLn("Title ID %s: %s", title_id, read_result != 0 ? "its own config" : "the shared config");
+        LogLn("Title ID %s: %s", title_id, read_result != 0 ? "its config is there" : "no config");
     }
     else
-        LogLn("Title ID not known: the shared config");
-    if (read_result == 0)
-        read_result = ReadFile(MAIN_CONFIG_PATH, toml_buf, sizeof(toml_buf));
+        LogLn("Title ID not known: no config read");
     int success = read_result > 0;
     if (success)
     {
@@ -152,6 +150,8 @@ int start(size_t args, void *argp)
         LogLn("Failed to read config file, options are unset");
         if (read_result == READ_FILE_TOO_BIG)
             ERROR_DIALOG("The Patchwork configuration is too big: it can be at most " STR(CONFIG_MAX_SIZE) " bytes. Shorten or remove its comments.");
+        else if (read_result == 0)
+            ERROR_DIALOG("This game has no Patchwork settings: choose them in the Patchwork app.");
         else
             ERROR_DIALOG("Failed to read the Patchwork configuration!");
     }

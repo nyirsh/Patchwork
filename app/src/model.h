@@ -1,18 +1,15 @@
 // What the Patchwork app reads and writes, in plain C with no PS3 calls, so tests/run.sh can test it
-// on a computer: the plugin's patchwork.toml, the saved servers, the games' PARAM.SFO and AutoDiscover.
-// The same as the Vita app's model (Patchwork-Vita/app/src/model.c), but for the PS3 plugin, which has
-// one config for every game instead of one per game
+// on a computer: a game's config for the plugin, the saved servers, the games' PARAM.SFO and
+// AutoDiscover. The same as the Vita app's model (Patchwork-Vita/app/src/model.c), for the PS3 plugin
 #ifndef PATCHWORK_APP_MODEL_H
 #define PATCHWORK_APP_MODEL_H
 
 #include <stddef.h>
 
-// Where Refresher's patched EBOOTs load the plugin from (SPRXPatcher's path), and the plugin's config
-// (src/globals.h's MAIN_CONFIG_PATH)
+// Where patched EBOOTs load the plugin from (SPRXPatcher's path), and each game's config, the only
+// one the plugin reads: "<title ID>.toml" (src/globals.h's CONFIG_DIR, src/prx.c)
 #define PW_PLUGIN_PATH "/dev_hdd0/plugins/patchwork.sprx"
 #define PW_CONFIG_DIR "/dev_hdd0/plugins/patchwork"
-#define PW_CONFIG_PATH PW_CONFIG_DIR "/patchwork.toml"
-// A game's own, which the plugin reads instead when it's there: "<title ID>.toml" (src/prx.c)
 #define PW_GAME_CONFIG_FORMAT PW_CONFIG_DIR "/%s.toml"
 
 // What the plugin takes (src/globals.h, src/offsets.h, src/prx.c): a longer value it refuses, with an
@@ -102,11 +99,12 @@ typedef enum
     PW_CONFIG_INVALID,
 } PwConfigResult;
 
-// patchwork.toml's text into config, read as the plugin reads it (with its own parser, src/toml), from
-// the plugin's defaults: a missing enable_join_key is off, a missing enable_updates on. When the plugin
-// would read none of it, config holds those defaults and error says why ("line 3: ...")
+// A game's config text (src/patchwork.toml shows every key) into config, read as the plugin reads it
+// (with its own parser, src/toml), from the plugin's defaults: a missing enable_join_key is off, a
+// missing enable_updates on. When the plugin would read none of it, config holds those defaults and
+// error says why ("line 3: ...")
 PwConfigResult pw_config_parse(const char *text, PwConfig *config, char *error, size_t error_size);
-// config as patchwork.toml's text: its length, or -1 when it doesn't fit size or the plugin's
+// config as a config file's text: its length, or -1 when it doesn't fit size or the plugin's
 // PW_CONFIG_MAX_SIZE
 int pw_config_format(const PwConfig *config, char *out, size_t size);
 // The config set to use server (NULL for none), keeping its join key

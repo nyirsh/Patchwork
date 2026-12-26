@@ -44,7 +44,7 @@ Additional features include being able to patch the game's server URL and digest
 
 At startup, Patchwork also asks GitHub for its latest release over HTTPS, and the popup it shows
 through webMAN MOD says when a newer one is out. It downloads nothing. To turn the check off, set
-`enable_updates = false` under `[updates]` in `patchwork.toml`.
+`enable_updates = false` under `[updates]` in the game's config, or Update check Off in the app.
 
 ## Future Fixes
 
@@ -260,8 +260,8 @@ Once you've patched your EBOOT, all you need to do is put the SPRX file in the s
 Generally, this location should be `/dev_hdd0/plugins/patchwork.sprx` but you can put it elsewhere if desired.
 
 The plugin reads a game's settings from `/dev_hdd0/plugins/patchwork/<TITLE ID>.toml`, such as
-`BCUS98148.toml` (`src/patchwork.toml` shows every key), which the app writes. A game without one reads
-`patchwork.toml` in the same folder, as Refresher sets it up. The file must be readable by everyone: a game can't open one only its owner can read.
+`BCUS98148.toml` (`src/patchwork.toml` shows every key), which the app writes. A game without one reads no
+settings: it shows an error, and plays on its own server with Patchwork's fixes. The file must be readable by everyone: a game can't open one only its owner can read.
 
 ## Licence
 
