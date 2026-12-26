@@ -45,6 +45,28 @@ static int GetCurrentTime(uint64_t *sec, uint64_t *nsec)
     return_to_user_prog(int);
 }
 
+// The running game's title ID ("BCUS98148"), into id (10 bytes): system call 30,
+// sys_process_get_paramsfo, as Sony's own libssl reads it, puts it one byte into its 64. 0, or -1
+static int GetTitleId(char id[10])
+{
+    static unsigned char sfo[0x40] __attribute__((aligned(16)));
+    memset(sfo, 0, sizeof(sfo));
+    id[0] = '\0';
+    lv2syscall1(30, (uintptr_t)sfo);
+    if ((int)p1 != 0)
+        return -1;
+    memcpy(id, sfo + 1, 9);
+    id[9] = '\0';
+    // Nine letters and digits: anything else isn't one
+    for (int i = 0; i < 9; i++)
+        if (!((id[i] >= 'A' && id[i] <= 'Z') || (id[i] >= '0' && id[i] <= '9')))
+        {
+            id[0] = '\0';
+            return -1;
+        }
+    return 0;
+}
+
 // Fills hash_buf (32 bytes) with the key lobbies are encrypted with: the join key's SHA-256, or random
 // bytes when there's no join key, so the lobby can't be joined. Returns 1 when it's random.
 int CopyHashedJoinKey(unsigned char *hash_buf, char *join_key)
@@ -83,7 +105,19 @@ int start(size_t args, void *argp)
     PatchworkConfigOptions options = {};
     options.check_for_updates = 1; // On unless the config turns it off
 
-    int read_result = ReadFile(MAIN_CONFIG_PATH, toml_buf, sizeof(toml_buf));
+    // The game's own config when it has one, else the one every game shares
+    char title_id[10], config_path[64];
+    int read_result = 0;
+    if (GetTitleId(title_id) == 0)
+    {
+        Snprintf(config_path, sizeof(config_path), CONFIG_DIR "/%s.toml", title_id);
+        read_result = ReadFile(config_path, toml_buf, sizeof(toml_buf));
+        LogLn("Title ID %s: %s", title_id, read_result != 0 ? "its own config" : "the shared config");
+    }
+    else
+        LogLn("Title ID not known: the shared config");
+    if (read_result == 0)
+        read_result = ReadFile(MAIN_CONFIG_PATH, toml_buf, sizeof(toml_buf));
     int success = read_result > 0;
     if (success)
     {
