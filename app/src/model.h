@@ -12,6 +12,8 @@
 #define PW_PLUGIN_PATH "/dev_hdd0/plugins/patchwork.sprx"
 #define PW_CONFIG_DIR "/dev_hdd0/plugins/patchwork"
 #define PW_CONFIG_PATH PW_CONFIG_DIR "/patchwork.toml"
+// A game's own, which the plugin reads instead when it's there: "<title ID>.toml" (src/prx.c)
+#define PW_GAME_CONFIG_FORMAT PW_CONFIG_DIR "/%s.toml"
 
 // What the plugin takes (src/globals.h, src/offsets.h, src/prx.c): a longer value it refuses, with an
 // error at the game's start, and the game keeps its own

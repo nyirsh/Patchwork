@@ -1,7 +1,6 @@
 // The app's screens, drawn as the Vita app draws them (Patchwork-Vita/app/src/ui.c), in its 960x544
 // layout, into a canvas of the PS3's: the layout is scaled to the canvas and set inside the TV's safe
-// area (ui_canvas). Plain C over a pixel buffer and the font (font.h), so host/preview.c draws the same
-// screens on a computer
+// area (ui_canvas). Plain C over a pixel buffer and the font (font.h)
 #ifndef PATCHWORK_APP_UI_H
 #define PATCHWORK_APP_UI_H
 
@@ -85,8 +84,5 @@ void ui_canvas(int width, int height);
 void ui_set_circle_confirms(int circle_confirms);
 // The screen into pixels, the canvas's size
 void ui_draw(uint32_t *pixels, const UiScreen *screen);
-
-// The layout's scale on the canvas and where its 0,0 lands, in canvas pixels (for the preview's notes)
-void ui_transform(float *scale, float *x, float *y);
 
 #endif

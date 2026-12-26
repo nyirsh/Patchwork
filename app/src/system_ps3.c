@@ -126,7 +126,7 @@ static int sfo_value(const char *path, const char *key, char *out, size_t size)
 }
 
 // A digital game, or a disc game's update (CATEGORY GD), is in /dev_hdd0/game/<title>; a disc in the
-// drive has its PARAM.SFO in /dev_bdvd/PS3_GAME. host/system_host.c reads them the same
+// drive has its PARAM.SFO in /dev_bdvd/PS3_GAME
 int sys_game_read(const PwTitle *title, SysGame *game)
 {
     char path[128], category[8] = "", disc_id[16] = "";

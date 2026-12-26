@@ -1,5 +1,5 @@
 // What the app asks of the console: files, the games installed, the plugin, the keyboard and HTTP.
-// system_ps3.c on the PS3; host/system_host.c in a folder on a computer, for the preview
+// system_ps3.c on the PS3
 #ifndef PATCHWORK_APP_SYSTEM_H
 #define PATCHWORK_APP_SYSTEM_H
 

@@ -200,6 +200,7 @@ instructions around the patch. Then:
    ```
    python3 tools/ppuhash.py dumps/<TITLE ID>/EBOOT.elf
    ```
+
 5. Test it in RPCS3 and, if you can, on a PS3: the game should connect to your server, and
    `/dev_hdd0/plugins/patchwork/patchwork.log` should say which patches were applied.
 
@@ -241,7 +242,8 @@ As mentioned previously, the easiest and most recommended way of installing or c
 
 On a PS3 with custom firmware, the Patchwork app does it all on the console: install
 `patchwork-app.pkg`, then select each game in it to patch its EBOOT (the game's own is kept in
-`EBOOT.BIN.ORIG`, and can be restored from the app), and choose the server in Settings. A digital
+`EBOOT.BIN.ORIG`, and can be restored from the app), and choose its server, lobby password and update
+check on the same screen. A digital
 game's licence is read from the console: a `.rap` in `/dev_hdd0/exdata`, or the `.rif` of the account
 that bought it, with the console's IDPS from webMAN MOD.
 
@@ -256,8 +258,9 @@ The game's EBOOT needs to be patched to allow it to load the SPRX.
 Once you've patched your EBOOT, all you need to do is put the SPRX file in the same place you specified when running SPRXPatcher.
 Generally, this location should be `/dev_hdd0/plugins/patchwork.sprx` but you can put it elsewhere if desired.
 
-Optionally, put a `patchwork_lobby_password.txt` in `/dev_hdd0/tmp` if you'd like to play with friends.
-You can also use `patchwork_url.txt` and `patchwork_digest.txt` to patch to a custom server of your choice.
+The plugin reads a game's settings from `/dev_hdd0/plugins/patchwork/<TITLE ID>.toml`, such as
+`BCUS98148.toml` (`src/patchwork.toml` shows every key), which the app writes. A game without one reads
+`patchwork.toml` in the same folder, as Refresher sets it up. The file must be readable by everyone: a game can't open one only its owner can read.
 
 ## Credits
 

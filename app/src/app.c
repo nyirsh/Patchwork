@@ -1,13 +1,14 @@
 // The Patchwork app for the PS3: installs the plugin, patches the games' EBOOTs to load it (on the PS3
 // itself: eboot_ps3.c), keeps a list of servers, and sets the server, lobby password and update check
-// the plugin uses, for every game.
-// The Vita app's screens (Patchwork-Vita/app/src/main.c): its per-game screen is Settings here, as the
-// PS3 plugin has one config for every game.
+// each game uses.
+// The Vita app's screens (Patchwork-Vita/app/src/main.c): a game's screen is its settings, as there.
 //
 // What the app changes:
 //   - /dev_hdd0/plugins/patchwork.sprx: the plugin this app carries, where patched EBOOTs load it from
 //     (SPRXPatcher's path, which Refresher uses too)
-//   - /dev_hdd0/plugins/patchwork/patchwork.toml: the plugin's config, which it reads at the game's start
+//   - /dev_hdd0/plugins/patchwork/<title ID>.toml: a game's config, which the plugin reads at its start.
+//     The app never writes patchwork.toml, the plugin's config for a game without one (Refresher's):
+//     it only starts a game's settings from it
 //   - /dev_hdd0/plugins/patchwork/servers.toml: the saved servers
 //   - /dev_hdd0/game/<title ID>/USRDIR/EBOOT.BIN, when asked to patch a game: the game's own is kept in
 //     EBOOT.BIN.ORIG, and EBOOT.BIN.PATCHWORK marks the one the app wrote
@@ -28,16 +29,26 @@ static unsigned shown[64], shown_count;
 static PwServerList servers;
 static SysPluginState plugin_state;
 
-// The plugin's config as it reads it, and whether there's one it reads
-static PwConfig config;
-static enum
+typedef enum
 {
     CONFIG_NONE,
     CONFIG_READ,
-    // There, but the plugin reads none of it (too big, or not TOML it reads): config_error says why
+    // There, but the plugin reads none of it (too big, or not TOML it reads)
     CONFIG_UNREADABLE,
-} config_state;
-static char config_error[128];
+} ConfigState;
+
+// patchwork.toml (Refresher's, or set up by hand), which a game's settings start from: a new console's
+// settings when it has none the plugin reads
+static PwConfig config;
+// Each game's config (<title ID>.toml), by its index in games. NONE: none yet
+static PwConfig game_config[64];
+static ConfigState game_config_state[64];
+
+static void game_config_path(const SysGame *game, char *path, size_t size)
+{
+    snprintf(path, size, PW_GAME_CONFIG_FORMAT, game->title->title_id);
+}
+
 
 static void save_servers(void)
 {
@@ -47,8 +58,8 @@ static void save_servers(void)
         sys_write(PW_SERVERS_FILE, text, (size_t)length);
 }
 
-// config written for the plugin: 0, or -1 with problem saying why not
-static int save_config(const PwConfig *wanted, const char **problem)
+// wanted written to path, for the plugin: 0, or -1 with problem saying why not
+static int write_config(const char *path, const PwConfig *wanted, const char **problem)
 {
     static char text[PW_CONFIG_MAX_SIZE + 1];
     *problem = pw_config_problem(wanted);
@@ -61,14 +72,61 @@ static int save_config(const PwConfig *wanted, const char **problem)
                    "server's URLs.";
         return -1;
     }
-    if (sys_write(PW_CONFIG_PATH, text, (size_t)length) < 0)
+    if (sys_write(path, text, (size_t)length) < 0)
     {
-        *problem = "/dev_hdd0/plugins/patchwork/patchwork.toml couldn't be written.";
+        static char message[160];
+        snprintf(message, sizeof(message), "%s couldn't be written.", path);
+        *problem = message;
         return -1;
     }
-    config = *wanted;
-    config_state = CONFIG_READ;
     return 0;
+}
+
+// A game's config written for the plugin, and kept as the app's: 0, or -1 with problem saying why not
+static int save_game_config(unsigned game, const PwConfig *wanted, const char **problem)
+{
+    char path[96];
+    game_config_path(&games[game], path, sizeof(path));
+    if (write_config(path, wanted, problem) < 0)
+        return -1;
+    game_config[game] = *wanted;
+    game_config_state[game] = CONFIG_READ;
+    return 0;
+}
+
+// The config at path as the plugin reads it, into out; a new console's settings when it has none
+static ConfigState read_config(const char *path, PwConfig *out, char *error, size_t error_size)
+{
+    char *text = sys_read(path, NULL);
+    ConfigState state = CONFIG_READ;
+    error[0] = '\0';
+    if (!text)
+    {
+        pw_config_default(out);
+        state = CONFIG_NONE;
+    }
+    else if (pw_config_parse(text, out, error, error_size) != PW_CONFIG_OK)
+    {
+        // The plugin reads none of it: the app starts from a new console's settings
+        pw_config_default(out);
+        state = CONFIG_UNREADABLE;
+    }
+    free(text);
+    return state;
+}
+
+// A server the plugin uses that isn't saved yet (set up by hand, or by Refresher) is added to the list
+static void add_unsaved_server(const PwConfig *c)
+{
+    const char *url = c->server_url;
+    if (!url[0] || pw_servers_find(&servers, url) >= 0 || servers.count >= PW_MAX_SERVERS)
+        return;
+    PwServer *server = &servers.items[servers.count++];
+    memset(server, 0, sizeof(*server));
+    pw_url_host(url, server->name, sizeof(server->name));
+    pw_copy(server->url, sizeof(server->url), url);
+    pw_copy(server->resource_url, sizeof(server->resource_url), c->resource_url);
+    pw_copy(server->digest_key, sizeof(server->digest_key), c->digest_key);
 }
 
 void app_load(void)
@@ -83,41 +141,25 @@ void app_load(void)
     free(text);
     unsigned saved = servers.count;
 
-    text = sys_read(PW_CONFIG_PATH, NULL);
-    config_error[0] = '\0';
-    if (!text)
-    {
-        pw_config_default(&config);
-        config_state = CONFIG_NONE;
-    }
-    else if (pw_config_parse(text, &config, config_error, sizeof(config_error)) == PW_CONFIG_OK)
-        config_state = CONFIG_READ;
-    else
-    {
-        // The plugin reads none of it: the app starts from a new console's settings
-        pw_config_default(&config);
-        config_state = CONFIG_UNREADABLE;
-    }
-    free(text);
-
-    // A server the plugin uses that isn't saved yet (set up by hand, or by Refresher) is added to the list
-    const char *url = config.server_url;
-    if (url[0] && pw_servers_find(&servers, url) < 0 && servers.count < PW_MAX_SERVERS)
-    {
-        PwServer *server = &servers.items[servers.count++];
-        memset(server, 0, sizeof(*server));
-        pw_url_host(url, server->name, sizeof(server->name));
-        pw_copy(server->url, sizeof(server->url), url);
-        pw_copy(server->resource_url, sizeof(server->resource_url), config.resource_url);
-        pw_copy(server->digest_key, sizeof(server->digest_key), config.digest_key);
-    }
-    if (servers.count != saved)
-        save_servers();
+    char error[128];
+    if (read_config(PW_CONFIG_PATH, &config, error, sizeof(error)) == CONFIG_READ)
+        add_unsaved_server(&config);
 
     shown_count = 0;
     for (unsigned i = 0; i < PW_TITLE_COUNT && i < sizeof(games) / sizeof(games[0]); i++)
-        if (sys_game_read(&PW_TITLES[i], &games[i]))
+    {
+        char path[96];
+        int there = sys_game_read(&PW_TITLES[i], &games[i]);
+        game_config_path(&games[i], path, sizeof(path));
+        game_config_state[i] = read_config(path, &game_config[i], error, sizeof(error));
+        if (game_config_state[i] == CONFIG_READ)
+            add_unsaved_server(&game_config[i]);
+        // A game set up here stays listed while it's away (its disc out)
+        if (there || game_config_state[i] != CONFIG_NONE)
             shown[shown_count++] = i;
+    }
+    if (servers.count != saved)
+        save_servers();
 }
 
 typedef void (*Action)(void);
@@ -157,16 +199,12 @@ static void install_plugin(void)
         return;
     }
     plugin_state = SYS_PLUGIN_CURRENT;
-    // The plugin does nothing for a server without its config: write one, even with no server chosen yet
-    const char *problem = NULL;
-    if (config_state == CONFIG_NONE)
-        save_config(&config, &problem);
     tell(updating ? "Plugin updated" : "Plugin installed",
          updating ? "The games load it the next time they start."
                   : "Patchwork " PATCHWORK_APP_VERSION " is in /dev_hdd0/plugins/patchwork.sprx.\n"
                     "\n"
-                    "The games load it once their EBOOT is patched: select each game on the main screen. Then "
-                    "choose a server in Settings.");
+                    "The games load it once their EBOOT is patched: select each game on the main screen, to "
+                    "patch it and choose its server.");
 }
 
 typedef enum
@@ -179,7 +217,9 @@ typedef enum
 
 static Screen screen = SCREEN_HOME;
 static unsigned selected[4];
-// The settings as changed on their screen, which START applies
+// The game whose screen is open, by its index in games
+static unsigned settings_game;
+// Its settings as changed on its screen, which START applies
 static PwConfig draft;
 // The password typed for it, kept while the lobby password is Off or Random so On brings it back
 static char draft_key[PW_KEY_SIZE];
@@ -238,13 +278,14 @@ typedef enum
 {
     ITEM_HEADING,
     ITEM_INSTALL,
-    ITEM_SETTINGS,
     ITEM_SERVERS,
     ITEM_GAME,
     ITEM_SERVER,
     ITEM_LOBBY,
     ITEM_PASSWORD,
     ITEM_UPDATES,
+    // On a game's screen: its EBOOT, to patch or restore
+    ITEM_EBOOT,
     // On the servers' screens, where the selection's place says what it is
     ITEM_PLAIN,
 } ItemKind;
@@ -271,16 +312,13 @@ static const char *server_name(const PwConfig *c)
 // The draft differs from what the plugin has
 static int draft_changed(void)
 {
-    const PwConfig *a = &draft, *b = &config;
-    return config_state != CONFIG_READ || strcmp(a->server_url, b->server_url) ||
+    // A game not set up yet: changed from the settings its screen started from
+    ConfigState state = game_config_state[settings_game];
+    const PwConfig *a = &draft, *b = state == CONFIG_READ ? &game_config[settings_game] : &config;
+    return state == CONFIG_UNREADABLE || strcmp(a->server_url, b->server_url) ||
            strcmp(a->resource_url, b->resource_url) || strcmp(a->digest_key, b->digest_key) ||
            strcmp(a->join_key, b->join_key) || a->enable_join_key != b->enable_join_key ||
            a->enable_updates != b->enable_updates;
-}
-
-static const char *lobby_word(LobbyMode mode)
-{
-    return mode == LOBBY_OFF ? "off" : mode == LOBBY_RANDOM ? "random" : "on";
 }
 
 // "LittleBigPlanet 2  -  Europe"
@@ -318,20 +356,7 @@ static void build_home(UiScreen *s)
         item->description_tone = UI_TONE_ORANGE;
     }
 
-    UiItem *item = add_item(ITEM_SETTINGS, "Settings");
-    item->choice = config.server_url[0] ? server_name(&config) : "No server";
-    item->choice_tone = config.server_url[0] ? UI_TONE_GREEN : UI_TONE_FADED;
-    item->choice_first = item->choice_last = 1;
-    char *settings_text = new_text();
-    if (config_state == CONFIG_NONE)
-        snprintf(settings_text, 192, "Not set up yet: choose the server every game connects to");
-    else
-        snprintf(settings_text, 192, "Every game  -  Lobby password %s  -  Update check %s",
-                 lobby_word(config_lobby_mode(&config)), config.enable_updates ? "on" : "off");
-    item->description = settings_text;
-    item->description_tone = config_state == CONFIG_NONE ? UI_TONE_ORANGE : UI_TONE_FADED;
-
-    item = add_item(ITEM_SERVERS, "Servers");
+    UiItem *item = add_item(ITEM_SERVERS, "Servers");
     char *servers_text = new_text();
     if (servers.count == 0)
         snprintf(servers_text, 192, "None saved yet: add the servers your games can connect to");
@@ -362,18 +387,25 @@ static void build_home(UiScreen *s)
         item->choice_first = item->choice_last = 1;
         char *description = new_text();
         describe_version(game, description, 192);
+        // Its server, after the version, when it's a version Patchwork patches
+        ConfigState state = game_config_state[shown[i]];
+        const PwConfig *c = &game_config[shown[i]];
+        if (game_supported(game))
+        {
+            size_t n = strlen(description);
+            snprintf(description + n, 192 - n, "  -  %s",
+                     state == CONFIG_NONE                ? "Not set up yet"
+                     : state == CONFIG_UNREADABLE        ? "Its settings file can't be read"
+                     : c->server_url[0]                  ? server_name(c)
+                                                         : "No server: its own, with Patchwork's fixes");
+        }
         item->description = description;
-        item->description_tone = game_supported(game) ? UI_TONE_FADED : UI_TONE_ORANGE;
+        item->description_tone = game_supported(game) && game_config_state[shown[i]] != CONFIG_UNREADABLE
+                                     ? UI_TONE_FADED
+                                     : UI_TONE_ORANGE;
     }
 
-    if (config_state == CONFIG_UNREADABLE)
-    {
-        static char text[256];
-        snprintf(text, sizeof(text), "%s: the plugin ignores all of it. Applying Settings writes a new one", config_error);
-        s->warning_title = "The plugin can't read patchwork.toml";
-        s->warning_text = text;
-    }
-    else if (plugin_state == SYS_PLUGIN_MISSING)
+    if (plugin_state == SYS_PLUGIN_MISSING)
     {
         s->warning_title = "Patchwork isn't installed";
         s->warning_text = "Install it here, then patch each game: select it below";
@@ -390,8 +422,12 @@ static void build_home(UiScreen *s)
 
 static void build_settings(UiScreen *s)
 {
-    static char server_text[300], key_text[PW_KEY_SIZE + 16];
-    s->title = "Settings  -  every game";
+    static char server_text[300], key_text[PW_KEY_SIZE + 16], title[128];
+    const SysGame *game = &games[settings_game];
+    char name[96];
+    game_name(game, name, sizeof(name));
+    snprintf(title, sizeof(title), "%s  (%s)", name, game->title->title_id);
+    s->title = title;
     if (draft_changed())
     {
         s->note = "Not applied yet: ";
@@ -404,8 +440,13 @@ static void build_settings(UiScreen *s)
         s->note = "The plugin isn't installed yet";
         s->note_tone = UI_TONE_ORANGE;
     }
+    else if (game_config_state[settings_game] == CONFIG_UNREADABLE)
+    {
+        s->note = "The plugin can't read its settings file: START writes a new one";
+        s->note_tone = UI_TONE_ORANGE;
+    }
     else
-        s->note = "The games read them when they start";
+        s->note = "The game reads them when it starts";
 
     int index = pw_servers_find(&servers, draft.server_url);
     UiItem *item = add_item(ITEM_SERVER, "Server");
@@ -415,7 +456,7 @@ static void build_settings(UiScreen *s)
     item->choice_last = servers.count == 0 || index == (int)servers.count - 1;
     if (!draft.server_url[0])
         snprintf(server_text, sizeof(server_text),
-                 servers.count ? "No server: the games keep their own, with Patchwork's fixes"
+                 servers.count ? "No server: the game keeps its own, with Patchwork's fixes"
                                : "No server: add one in Servers first");
     else
         snprintf(server_text, sizeof(server_text), "%s", draft.server_url);
@@ -447,6 +488,33 @@ static void build_settings(UiScreen *s)
     item->description = draft.enable_updates ? "At each start, the plugin asks GitHub whether a newer Patchwork is out"
                                              : "The plugin never asks GitHub for a newer release";
 
+    {
+        item = add_item(ITEM_EBOOT, "EBOOT");
+        int supported = game_supported(game);
+        switch (game->eboot)
+        {
+        case SYS_EBOOT_PATCHED:
+            item->choice = "Patched";
+            item->choice_tone = UI_TONE_GREEN;
+            item->description = "It loads Patchwork. Select it to restore the game's own";
+            break;
+        case SYS_EBOOT_NONE:
+            item->choice = "On the disc";
+            item->choice_tone = UI_TONE_FADED;
+            item->description = "A disc can't be patched: install the game's latest update first";
+            item->description_tone = UI_TONE_ORANGE;
+            break;
+        default:
+            item->choice = "Not patched";
+            item->choice_tone = UI_TONE_FADED;
+            item->description = supported ? "Select it to patch it, so it loads Patchwork"
+                                          : "Update the game to the version Patchwork patches first";
+            item->description_tone = supported ? UI_TONE_FADED : UI_TONE_ORANGE;
+            break;
+        }
+        item->choice_first = item->choice_last = 1;
+    }
+
     static const UiHint hints[] = {{UI_GLYPH_DPAD, "Change"},
                                    {UI_GLYPH_SQUARE, "New password"},
                                    {UI_GLYPH_START, "Apply"},
@@ -458,12 +526,14 @@ static void build_settings(UiScreen *s)
 static void build_servers(UiScreen *s)
 {
     s->title = "Servers";
-    s->note = "Every game connects to the one chosen in Settings";
+    s->note = "Each game connects to the one chosen on its screen";
     for (unsigned i = 0; i < servers.count; i++)
     {
         UiItem *item = add_item(ITEM_PLAIN, servers.items[i].name);
         char *description = new_text();
-        int used = config_state == CONFIG_READ && pw_servers_find(&servers, config.server_url) == (int)i;
+        int used = 0;
+        for (unsigned g = 0; g < sizeof(games) / sizeof(games[0]) && !used; g++)
+            used = game_config_state[g] == CONFIG_READ && pw_servers_find(&servers, game_config[g].server_url) == (int)i;
         snprintf(description, 192, "%s%s", servers.items[i].url, used ? "  -  in use" : "");
         item->description = description;
         if (pw_server_problem(&servers.items[i]))
@@ -628,15 +698,15 @@ static void apply_settings(void)
         return;
     }
     const char *problem;
-    if (save_config(&draft, &problem) < 0)
+    if (save_game_config(settings_game, &draft, &problem) < 0)
     {
         tell("Couldn't apply", problem);
         return;
     }
-    int on = config.server_url[0] != 0;
+    int on = draft.server_url[0] != 0;
     if (plugin_state == SYS_PLUGIN_MISSING)
-        tell("Applied", "Patchwork isn't installed yet: choose Install plugin on the main screen, then select each "
-                        "game to patch it.");
+        tell("Applied", "Patchwork isn't installed yet: choose Install plugin on the main screen, then patch the "
+                        "game here.");
     else
         tell("Applied", on ? "Start LittleBigPlanet (quit it first if it's running) to connect to the server."
                            : "Start LittleBigPlanet (quit it first if it's running): it keeps its own server, with "
@@ -646,6 +716,19 @@ static void apply_settings(void)
 static void leave_settings(void)
 {
     screen = SCREEN_HOME;
+}
+
+static void open_game(SysGame *game);
+
+// A game's screen (its index in games), with its settings: a game not set up yet starts from
+// patchwork.toml's
+static void open_settings(unsigned game)
+{
+    settings_game = game;
+    draft = game_config_state[game] == CONFIG_READ ? game_config[game] : config;
+    pw_copy(draft_key, sizeof(draft_key), draft.join_key);
+    draft_mode = config_lobby_mode(&draft);
+    screen = SCREEN_SETTINGS;
 }
 
 static void settings_input(unsigned keys)
@@ -664,6 +747,11 @@ static void settings_input(unsigned keys)
     {
         if (draft_changed())
             apply_settings();
+        return;
+    }
+    if (kind == ITEM_EBOOT && keys & KEY_CONFIRM)
+    {
+        open_game(&games[settings_game]);
         return;
     }
     if (kind == ITEM_SERVER && step)
@@ -687,7 +775,10 @@ static void settings_input(unsigned keys)
         random_key(draft_key, 12);
         set_lobby_mode(LOBBY_ON);
         // On Password, which the lobby password being On shows
-        selected[SCREEN_SETTINGS] = 2;
+        app_build();
+        for (unsigned i = 0; i < item_count; i++)
+            if (item_kind[i] == ITEM_PASSWORD)
+                selected[SCREEN_SETTINGS] = i;
     }
 }
 
@@ -826,7 +917,7 @@ static void servers_input(unsigned keys)
         static char text[200];
         pending_delete = (int)item;
         snprintf(text, sizeof(text),
-                 "%s goes from the list. The games keep connecting to it until you choose another in Settings.",
+                 "%s goes from the list. The games keep connecting to it until you choose another on their screens.",
                  servers.items[item].name);
         ask("Delete this server?", text, delete_server);
     }
@@ -869,14 +960,15 @@ static int save_server(void)
         servers.items[servers.count++] = editing;
     }
     save_servers();
-    // The plugin used it: it gets the server as it is now
-    if (old_url[0] && config_state == CONFIG_READ && config.server_url[0] && strcmp(config.server_url, old_url) == 0)
-    {
-        PwConfig moved = config;
-        pw_config_use_server(&moved, &editing);
-        if (save_config(&moved, &problem) < 0)
-            tell("Saved, but not applied", problem);
-    }
+    // The games that use it get the server as it is now
+    for (unsigned i = 0; old_url[0] && i < sizeof(games) / sizeof(games[0]); i++)
+        if (game_config_state[i] == CONFIG_READ && strcmp(game_config[i].server_url, old_url) == 0)
+        {
+            PwConfig moved = game_config[i];
+            pw_config_use_server(&moved, &editing);
+            if (save_game_config(i, &moved, &problem) < 0)
+                tell("Saved, but not applied", problem);
+        }
     return 0;
 }
 
@@ -958,9 +1050,16 @@ static void patch_game(void)
         }
         plugin_state = SYS_PLUGIN_CURRENT;
     }
+    // The plugin needs the game's config: one not set up yet gets the settings its screen starts from
     const char *problem = NULL;
-    if (config_state == CONFIG_NONE)
-        save_config(&config, &problem);
+    unsigned index = (unsigned)(game - games);
+    if (game_config_state[index] != CONFIG_READ && save_game_config(index, &config, &problem) < 0)
+    {
+        tell("Couldn't patch", problem);
+        return;
+    }
+    if (index == settings_game && !draft_changed())
+        open_settings(index);
     pw_copy(popup.title, sizeof(popup.title), title);
     popup.confirm = NULL;
     static char error[256];
@@ -978,7 +1077,7 @@ static void patch_game(void)
              "%s loads Patchwork from its next start (quit it first if it's running): \"Patchwork %s Loaded\" "
              "shows as it starts.%s",
              title, PATCHWORK_APP_VERSION,
-             config.server_url[0] ? "" : "\n\nChoose the server it connects to in Settings.");
+             game_config[index].server_url[0] ? "" : "\n\nChoose the server it connects to here.");
     tell("Patched", text);
 }
 
@@ -1014,7 +1113,7 @@ static void open_game(SysGame *game)
     switch (game->eboot)
     {
     case SYS_EBOOT_PATCHED:
-        snprintf(rest, left, "Patched: it loads Patchwork, and uses the server and lobby password in Settings.\n\n"
+        snprintf(rest, left, "Patched: it loads Patchwork, with the settings on this screen.\n\n"
                              "Restore the game's own EBOOT? It then starts without Patchwork.");
         ask(title, text, restore_game);
         return;
@@ -1047,18 +1146,12 @@ static void home_input(unsigned keys)
     case ITEM_INSTALL:
         install_plugin();
         break;
-    case ITEM_SETTINGS:
-        draft = config;
-        pw_copy(draft_key, sizeof(draft_key), draft.join_key);
-        draft_mode = config_lobby_mode(&draft);
-        selected[SCREEN_SETTINGS] = 0;
-        screen = SCREEN_SETTINGS;
-        break;
     case ITEM_SERVERS:
         screen = SCREEN_SERVERS;
         break;
     case ITEM_GAME:
-        open_game(&games[item_game[item]]);
+        open_settings(item_game[item]);
+        selected[SCREEN_SETTINGS] = 0;
         break;
     default:
         break;

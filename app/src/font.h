@@ -1,5 +1,5 @@
 // Text in the system font, into a canvas of 0xAARRGGBB pixels: each glyph rasterised by the console's
-// backend at the size it's drawn (font_ps3.c with cellFont, host/font_host.c with CoreText), so text
+// backend at the size it's drawn (font_ps3.c, with cellFont), so text
 // is sharp at every resolution, and kept in a cache. After vitals' app (shared/app/font.c)
 #ifndef PATCHWORK_APP_FONT_H
 #define PATCHWORK_APP_FONT_H

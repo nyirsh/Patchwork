@@ -1,6 +1,6 @@
 // The app's screens and what the buttons do on them: the Vita app's (Patchwork-Vita/app/src/main.c),
-// for the PS3 plugin's one config. No PS3 calls: the console's part is in system.h, and the platform
-// (main.c, or host/preview.c) reads the pad and shows what app_build gives
+// with a game's settings on its screen. No PS3 calls: the console's part is in system.h, and main.c
+// reads the pad and shows what app_build gives
 #ifndef PATCHWORK_APP_APP_H
 #define PATCHWORK_APP_APP_H
 

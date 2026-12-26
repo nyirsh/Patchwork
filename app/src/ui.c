@@ -59,13 +59,6 @@ void ui_canvas(int width, int height)
     offset_y = (float)height - (float)height * UI_SAFE_MARGIN_PERCENT / 100.0f - CONTENT_BOTTOM * scale;
 }
 
-void ui_transform(float *s, float *x, float *y)
-{
-    *s = scale;
-    *x = offset_x;
-    *y = offset_y;
-}
-
 void ui_set_circle_confirms(int circle)
 {
     circle_confirms = circle;
