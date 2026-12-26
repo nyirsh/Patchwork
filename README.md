@@ -223,8 +223,8 @@ as root) builds PSL1GHT's `make_sprx` as `psl1ght-make_sprx`, which signs the pl
 module: PS3DK's own `make_sprx` can't.
 
 `make` builds `patchwork-signed.sprx`, the plugin, and `patchwork.prx`, the unsigned module that
-`make patches` (with Go installed) turns into the RPCS3 patch, `patchwork-rpcs3-patch.yml`. There's no
-fake-signed `.sprx` any more: fake-signed modules shut down a PS3 running HEN.
+`make patches` (with Go installed) turns into the RPCS3 patch, `patchwork-rpcs3-patch.yml`. It no
+longer builds a fake-signed `.sprx`.
 `tests/run.sh` runs the plugin's tests on your computer, with any C compiler.
 
 On GitHub, pushing a tag (or starting the Build workflow by hand) builds all three; they're in the run's artifacts.
