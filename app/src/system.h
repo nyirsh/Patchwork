@@ -19,9 +19,24 @@ char *sys_read(const char *path, size_t *size);
 int sys_write(const char *path, const void *data, size_t size);
 int sys_exists(const char *path);
 
+// A game's EBOOT on /dev_hdd0 (a digital game's, or a disc game's update's), as the app finds it
+typedef enum
+{
+    // None there: the disc's own runs, and a disc can't be changed
+    SYS_EBOOT_NONE,
+    // The game's own
+    SYS_EBOOT_ORIGINAL,
+    // The one this app patched (EBOOT.BIN.PATCHWORK says so), with the game's own in EBOOT.BIN.ORIG
+    SYS_EBOOT_PATCHED,
+    // EBOOT.BIN.ORIG there, but EBOOT.BIN isn't the app's: replaced by an update since it was patched, or
+    // patched by Refresher. Patching again takes the one there as the game's own
+    SYS_EBOOT_REPLACED,
+} SysEboot;
+
 typedef struct
 {
     const PwTitle *title;
+    SysEboot eboot;
     // In /dev_hdd0/game (a digital game, or a disc game's update), or the disc in the drive
     int on_hdd, on_disc;
     // The version it runs as (APP_VER): its update's when it has one, else the disc's
@@ -32,6 +47,8 @@ typedef struct
 
 // The game's state on the PS3: 1 when it's there at all
 int sys_game_read(const PwTitle *title, SysGame *game);
+// Its EBOOT on /dev_hdd0, as sys_game_read sets it
+SysEboot sys_eboot_state(const PwTitle *title);
 
 typedef enum
 {
@@ -45,6 +62,14 @@ typedef enum
 SysPluginState sys_plugin_state(void);
 // This app's plugin copied to /dev_hdd0/plugins: 0, or a negative error
 int sys_plugin_copy(void);
+
+// Patches the game's EBOOT to load the plugin, on the PS3 itself: decrypted, hooked (SPRXPatcher's
+// loader, as Refresher does), encrypted again as the game's own was (NPDRM with its content ID, a free
+// licence), decrypted again as a check, then put in place with the game's own kept in EBOOT.BIN.ORIG.
+// progress is told each step, to show. 0, or -1 with why not in error
+int sys_eboot_patch(const SysGame *game, void (*progress)(const char *step), char *error, size_t error_size);
+// The game's own EBOOT back from EBOOT.BIN.ORIG, when it's PATCHED. 0, or -1 with why not in error
+int sys_eboot_restore(const SysGame *game, char *error, size_t error_size);
 
 // The keyboard, for text: 1 with out set to what was typed (UTF-8), 0 when cancelled. While it's open,
 // present() is called each frame to keep the screen under it shown

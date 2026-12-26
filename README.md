@@ -227,10 +227,24 @@ fake-signed `.sprx` any more: fake-signed modules shut down a PS3 running HEN.
 
 On GitHub, pushing a tag (or starting the Build workflow by hand) builds all three; they're in the run's artifacts.
 
+`make app` (in the same image) builds the PS3 app as well, `app/build/patchwork-app.pkg`, carrying the
+plugin. It patches games' EBOOTs on the console itself, with scetool, so its build downloads two
+sources at pinned versions, checked against their SHA-256: zlib, and scetool from
+[libscetool-go](https://github.com/HugeSpaceship/libscetool-go) (Refresher's). scetool's sources
+carry the PS3's keys: they stay in `app/build/`, which git ignores, and in the app built from them,
+never in this repository.
+
 ## Installation
 
 As mentioned previously, the easiest and most recommended way of installing or configuring Patchwork is via
 [Refresher](https://github.com/LittleBigRefresh/Refresher/releases/latest).
+
+On a PS3 with custom firmware, the Patchwork app does it all on the console: install
+`patchwork-app.pkg`, then select each game in it to patch its EBOOT (the game's own is kept in
+`EBOOT.BIN.ORIG`, and can be restored from the app), and choose the server in Settings. A digital
+game's licence is read from the console: a `.rap` in `/dev_hdd0/exdata`, or the `.rif` of the account
+that bought it, with the console's IDPS from webMAN MOD.
+
 The following instructions are intended for advanced users only.
 
 Note that Refresher can still be used to install Patchwork with your own build. Just put your `patchwork.sprx` file next to the Refresher executable

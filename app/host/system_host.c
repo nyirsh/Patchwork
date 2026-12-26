@@ -106,6 +106,7 @@ int sys_game_read(const PwTitle *title, SysGame *game)
         if (!game->on_hdd)
             sfo_value("/dev_bdvd/PS3_GAME/PARAM.SFO", "APP_VER", game->version, sizeof(game->version));
     }
+    game->eboot = game->on_hdd ? sys_eboot_state(title) : SYS_EBOOT_NONE;
     // A disc game's update shows with its disc out of the drive too
     return game->on_hdd || game->on_disc;
 }
@@ -166,5 +167,69 @@ int sys_http_get(const char *url, char *out, size_t size, char *error, size_t er
         return -1;
     }
     snprintf(out, size, "%s", host_http_reply);
+    return 0;
+}
+
+// The EBOOT on a computer: no scetool, so patching copies the EBOOT aside and marks it, which is all
+// the screens need
+static void eboot_path(const PwTitle *title, const char *name, char *out, size_t size)
+{
+    char path[256];
+    snprintf(path, sizeof(path), "/dev_hdd0/game/%s/USRDIR/%s", title->title_id, name);
+    real_path(path, out, size);
+}
+
+static int host_exists(const char *real)
+{
+    struct stat status;
+    return stat(real, &status) == 0;
+}
+
+SysEboot sys_eboot_state(const PwTitle *title)
+{
+    char eboot[1024], orig[1024], marker[1024];
+    eboot_path(title, "EBOOT.BIN", eboot, sizeof(eboot));
+    eboot_path(title, "EBOOT.BIN.ORIG", orig, sizeof(orig));
+    eboot_path(title, "EBOOT.BIN.PATCHWORK", marker, sizeof(marker));
+    if (!host_exists(eboot))
+        return SYS_EBOOT_NONE;
+    if (!host_exists(orig))
+        return SYS_EBOOT_ORIGINAL;
+    return host_exists(marker) ? SYS_EBOOT_PATCHED : SYS_EBOOT_REPLACED;
+}
+
+int sys_eboot_patch(const SysGame *game, void (*progress)(const char *step), char *error, size_t error_size)
+{
+    char eboot[1024], orig[1024], marker[1024];
+    eboot_path(game->title, "EBOOT.BIN", eboot, sizeof(eboot));
+    eboot_path(game->title, "EBOOT.BIN.ORIG", orig, sizeof(orig));
+    eboot_path(game->title, "EBOOT.BIN.PATCHWORK", marker, sizeof(marker));
+    progress("Decrypting the EBOOT...");
+    if (rename(eboot, orig) != 0)
+    {
+        snprintf(error, error_size, "The game's EBOOT couldn't be kept as EBOOT.BIN.ORIG.");
+        return -1;
+    }
+    FILE *file = fopen(eboot, "wb");
+    if (file)
+        fclose(file);
+    file = fopen(marker, "wb");
+    if (file)
+        fclose(file);
+    return 0;
+}
+
+int sys_eboot_restore(const SysGame *game, char *error, size_t error_size)
+{
+    char eboot[1024], orig[1024], marker[1024];
+    eboot_path(game->title, "EBOOT.BIN", eboot, sizeof(eboot));
+    eboot_path(game->title, "EBOOT.BIN.ORIG", orig, sizeof(orig));
+    eboot_path(game->title, "EBOOT.BIN.PATCHWORK", marker, sizeof(marker));
+    if (rename(orig, eboot) != 0)
+    {
+        snprintf(error, error_size, "EBOOT.BIN.ORIG couldn't be put back.");
+        return -1;
+    }
+    remove(marker);
     return 0;
 }

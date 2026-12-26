@@ -243,6 +243,56 @@ static void test_autodiscover(void)
     CHECK(pw_autodiscover_parse("{\"serverBrand\":\"No URL\"}", "https://x/autodiscover", &found) == -1);
 }
 
+static void put_be(unsigned char *p, unsigned long long value, int bytes)
+{
+    for (int i = bytes - 1; i >= 0; i--, value >>= 8)
+        p[i] = (unsigned char)value;
+}
+
+// A SELF's start as an update's EBOOT has it: control infos of type 1 and 3 (NPDRM) at 0x100
+static void test_self_npd(void)
+{
+    static unsigned char self[0x400];
+    memset(self, 0, sizeof(self));
+    memcpy(self, "SCE\0", 4);
+    put_be(self + 0x58, 0x100, 8);
+    put_be(self + 0x60, 0x30 + 0x90, 8);
+    put_be(self + 0x100, 1, 4);
+    put_be(self + 0x104, 0x30, 4);
+    put_be(self + 0x130, 3, 4);
+    put_be(self + 0x134, 0x90, 4);
+    memcpy(self + 0x140, "NPD\0", 4);
+    put_be(self + 0x148, PW_NPD_LICENSE_FREE, 4);
+    strcpy((char *)self + 0x150, "UP9000-BCUS98148_00-GLBPPATCH0000001");
+    PwNpd npd;
+    CHECK(pw_self_npd(self, sizeof(self), &npd) == 1);
+    CHECK_STR(npd.content_id, "UP9000-BCUS98148_00-GLBPPATCH0000001");
+    CHECK(npd.license == PW_NPD_LICENSE_FREE);
+    // Cut before its NPDRM header: none found, and nothing read past the end
+    CHECK(pw_self_npd(self, 0x150, &npd) == 0);
+    // A disc's EBOOT: no type 3
+    put_be(self + 0x130, 2, 4);
+    CHECK(pw_self_npd(self, sizeof(self), &npd) == 0);
+    // A size of 0 stops the walk
+    put_be(self + 0x130, 3, 4);
+    put_be(self + 0x104, 0, 4);
+    CHECK(pw_self_npd(self, sizeof(self), &npd) == 0);
+    // A decrypted ELF isn't a SELF
+    memcpy(self, "\x7f" "ELF", 4);
+    CHECK(pw_self_npd(self, sizeof(self), &npd) == -1);
+    CHECK(pw_self_npd(self, 16, &npd) == -1);
+}
+
+static void test_fnv(void)
+{
+    // FNV-1a 32's published values
+    CHECK(pw_fnv1a(PW_FNV_START, "", 0) == 0x811c9dc5u);
+    CHECK(pw_fnv1a(PW_FNV_START, "a", 1) == 0xe40c292cu);
+    CHECK(pw_fnv1a(PW_FNV_START, "foobar", 6) == 0xbf9cf968u);
+    // Carried on in pieces: the same
+    CHECK(pw_fnv1a(pw_fnv1a(PW_FNV_START, "foo", 3), "bar", 3) == 0xbf9cf968u);
+}
+
 int main(void)
 {
     RUN(test_titles);
@@ -252,5 +302,7 @@ int main(void)
     RUN(test_servers);
     RUN(test_sfo);
     RUN(test_autodiscover);
+    RUN(test_self_npd);
+    RUN(test_fnv);
     return test_summary("app model");
 }

@@ -80,6 +80,9 @@ static int write_file(const char *path, const void *data, size_t size)
         done += (size_t)n;
     }
     int closed = cellFsClose(fd);
+    // Readable by everyone: cellFsOpen creates it 0600, which a game's process can't open (the plugin
+    // and its configuration are read from inside the game)
+    cellFsChmod(path, 0666);
     return done == size && closed == CELL_FS_SUCCEEDED ? 0 : -1;
 }
 
@@ -143,6 +146,7 @@ int sys_game_read(const PwTitle *title, SysGame *game)
         if (!game->on_hdd)
             sfo_value("/dev_bdvd/PS3_GAME/PARAM.SFO", "APP_VER", game->version, sizeof(game->version));
     }
+    game->eboot = game->on_hdd ? sys_eboot_state(title) : SYS_EBOOT_NONE;
     // A disc game's update shows with its disc out of the drive too
     return game->on_hdd || game->on_disc;
 }
@@ -188,6 +192,8 @@ static void osk_event(uint64_t status, uint64_t parameter)
     {
         // Closed (entered or cancelled): its text read as it unloads
         memset(&osk_return, 0, sizeof(osk_return));
+        // How many characters fit: left at 0, the keyboard gives back none
+        osk_return.numCharsResultString = CELL_OSKDIALOG_STRING_SIZE;
         osk_return.pResultString = osk_result;
         cellOskDialogUnloadAsync(&osk_return);
         osk_finished = 1;

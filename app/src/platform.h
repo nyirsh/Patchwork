@@ -13,8 +13,8 @@ uint32_t *platform_canvas(void);
 void platform_canvas_size(int *width, int *height);
 // The canvas onto the screen, at the next vertical blank
 void platform_present(void);
-// The last frame flipped again, unchanged (while a system dialog is over the app)
-void platform_show_again(void);
+// The last frame flipped again, unchanged, at the next vertical blank; 0 while no flip has worked yet
+int platform_show_again(void);
 
 int platform_pad_init(void);
 // The buttons down on every pad, as app.h's Key: Cross or Circle as Confirm, by circle_confirms; the

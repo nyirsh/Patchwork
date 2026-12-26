@@ -391,10 +391,11 @@ void platform_present(void)
     }
 }
 
-void platform_show_again(void)
+int platform_show_again(void)
 {
     if (shown)
         show_frame();
+    return shown;
 }
 
 void platform_display_close(void)

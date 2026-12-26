@@ -116,6 +116,28 @@ const char *pw_config_problem(const PwConfig *config);
 // isn't there
 int pw_sfo_string(const unsigned char *sfo, size_t size, const char *key, char *out, size_t out_size);
 
+// An encrypted EBOOT.BIN's NPDRM header (its control info of type 3): what re-encrypting it needs
+#define PW_NPD_LICENSE_NETWORK 1
+#define PW_NPD_LICENSE_LOCAL 2
+#define PW_NPD_LICENSE_FREE 3
+typedef struct
+{
+    // UP9000-BCUS98148_00-GLBPPATCH0000001
+    char content_id[0x31];
+    // PW_NPD_LICENSE_*: a free one needs no licence file to decrypt
+    unsigned license;
+} PwNpd;
+
+// The start of a SELF (size bytes, its header and control infos: the first 4 KB do) read for its NPDRM
+// header: 1 with npd set when it has one (a digital game's EBOOT, or a disc game's update), 0 when it
+// has none (a disc's EBOOT), -1 when it isn't a SELF (a decrypted ELF, or not an EBOOT)
+int pw_self_npd(const unsigned char *self, size_t size, PwNpd *npd);
+
+// FNV-1a over size bytes, carried on from hash (start with PW_FNV_START): what marks an EBOOT as the
+// one the app patched
+#define PW_FNV_START 2166136261u
+unsigned long pw_fnv1a(unsigned long hash, const void *data, size_t size);
+
 // src into dst (size bytes), cut short when it doesn't fit, always terminated
 void pw_copy(char *dst, size_t size, const char *src);
 

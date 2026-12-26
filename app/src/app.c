@@ -1,14 +1,16 @@
-// The Patchwork app for the PS3: installs the plugin the games patched by Refresher load, keeps a list
-// of servers, and sets the server, lobby password and update check the plugin uses, for every game.
+// The Patchwork app for the PS3: installs the plugin, patches the games' EBOOTs to load it (on the PS3
+// itself: eboot_ps3.c), keeps a list of servers, and sets the server, lobby password and update check
+// the plugin uses, for every game.
 // The Vita app's screens (Patchwork-Vita/app/src/main.c): its per-game screen is Settings here, as the
 // PS3 plugin has one config for every game.
 //
 // What the app changes:
-//   - /dev_hdd0/plugins/patchwork.sprx: the plugin this app carries, where Refresher's patched EBOOTs
-//     load it from (SPRXPatcher's path)
+//   - /dev_hdd0/plugins/patchwork.sprx: the plugin this app carries, where patched EBOOTs load it from
+//     (SPRXPatcher's path, which Refresher uses too)
 //   - /dev_hdd0/plugins/patchwork/patchwork.toml: the plugin's config, which it reads at the game's start
 //   - /dev_hdd0/plugins/patchwork/servers.toml: the saved servers
-// It never touches a game's EBOOT: patching those stays with Refresher.
+//   - /dev_hdd0/game/<title ID>/USRDIR/EBOOT.BIN, when asked to patch a game: the game's own is kept in
+//     EBOOT.BIN.ORIG, and EBOOT.BIN.PATCHWORK marks the one the app wrote
 #include "app.h"
 
 #include <stdio.h>
@@ -163,8 +165,8 @@ static void install_plugin(void)
          updating ? "The games load it the next time they start."
                   : "Patchwork " PATCHWORK_APP_VERSION " is in /dev_hdd0/plugins/patchwork.sprx.\n"
                     "\n"
-                    "The games load it only once their EBOOT is patched: run Refresher on a computer, pointed at "
-                    "this PS3, for each game. Then choose a server in Settings.");
+                    "The games load it once their EBOOT is patched: select each game on the main screen. Then "
+                    "choose a server in Settings.");
 }
 
 typedef enum
@@ -354,6 +356,10 @@ static void build_home(UiScreen *s)
         snprintf(label, 192, "%s  (%s)", name, game->title->title_id);
         item_game[item_count] = shown[i];
         item = add_item(ITEM_GAME, label);
+        // A disc without its update has no EBOOT the app can patch: nothing said
+        item->choice = game->eboot == SYS_EBOOT_PATCHED ? "Patched" : game->eboot == SYS_EBOOT_NONE ? NULL : "Not patched";
+        item->choice_tone = game->eboot == SYS_EBOOT_PATCHED ? UI_TONE_GREEN : UI_TONE_FADED;
+        item->choice_first = item->choice_last = 1;
         char *description = new_text();
         describe_version(game, description, 192);
         item->description = description;
@@ -370,7 +376,7 @@ static void build_home(UiScreen *s)
     else if (plugin_state == SYS_PLUGIN_MISSING)
     {
         s->warning_title = "Patchwork isn't installed";
-        s->warning_text = "Install it here, then patch each game's EBOOT with Refresher, from a computer";
+        s->warning_text = "Install it here, then patch each game: select it below";
     }
     else if (shown_count == 0)
     {
@@ -629,8 +635,8 @@ static void apply_settings(void)
     }
     int on = config.server_url[0] != 0;
     if (plugin_state == SYS_PLUGIN_MISSING)
-        tell("Applied", "Patchwork isn't installed yet: choose Install plugin on the main screen, and patch each game's "
-                        "EBOOT with Refresher.");
+        tell("Applied", "Patchwork isn't installed yet: choose Install plugin on the main screen, then select each "
+                        "game to patch it.");
     else
         tell("Applied", on ? "Start LittleBigPlanet (quit it first if it's running) to connect to the server."
                            : "Start LittleBigPlanet (quit it first if it's running): it keeps its own server, with "
@@ -924,9 +930,72 @@ static void server_input(unsigned keys)
         fields[item][0] = '\0';
 }
 
-static void open_game(const SysGame *game)
+// The game whose popup is open, for its Patch or Restore
+static SysGame *chosen_game;
+
+// Shown while it patches, step by step
+static void patch_progress(const char *step)
+{
+    pw_copy(popup.text, sizeof(popup.text), step);
+    popup.open = 1;
+    popup.waiting = 1;
+    app_present();
+}
+
+static void patch_game(void)
+{
+    SysGame *game = chosen_game;
+    static char title[96];
+    game_name(game, title, sizeof(title));
+    // The EBOOT loads the plugin: it's installed first, when it isn't this app's
+    if (plugin_state != SYS_PLUGIN_CURRENT)
+    {
+        if (sys_plugin_copy() < 0)
+        {
+            tell("Couldn't patch", "The plugin couldn't be installed: /dev_hdd0/plugins/patchwork.sprx couldn't be "
+                                   "written.");
+            return;
+        }
+        plugin_state = SYS_PLUGIN_CURRENT;
+    }
+    const char *problem = NULL;
+    if (config_state == CONFIG_NONE)
+        save_config(&config, &problem);
+    pw_copy(popup.title, sizeof(popup.title), title);
+    popup.confirm = NULL;
+    static char error[256];
+    int rc = sys_eboot_patch(game, patch_progress, error, sizeof(error));
+    popup.open = 0;
+    popup.waiting = 0;
+    sys_game_read(game->title, game);
+    if (rc < 0)
+    {
+        tell("Couldn't patch", error);
+        return;
+    }
+    static char text[512];
+    snprintf(text, sizeof(text),
+             "%s loads Patchwork from its next start (quit it first if it's running): \"Patchwork %s Loaded\" "
+             "shows as it starts.%s",
+             title, PATCHWORK_APP_VERSION,
+             config.server_url[0] ? "" : "\n\nChoose the server it connects to in Settings.");
+    tell("Patched", text);
+}
+
+static void restore_game(void)
+{
+    static char error[256];
+    if (sys_eboot_restore(chosen_game, error, sizeof(error)) < 0)
+        tell("Couldn't restore", error);
+    else
+        tell("Restored", "The game's own EBOOT is back: it starts without Patchwork.");
+    sys_game_read(chosen_game->title, chosen_game);
+}
+
+static void open_game(SysGame *game)
 {
     static char title[96], text[1024];
+    chosen_game = game;
     game_name(game, title, sizeof(title));
     const char *kind = game->on_hdd ? (game->updated ? "disc game, its update installed" : "digital")
                                     : "disc, no update installed";
@@ -938,13 +1007,32 @@ static void open_game(const SysGame *game)
     else
         snprintf(version, sizeof(version), "%s: Patchwork patches %s only. Update the game first", game->version,
                  pw_supported_version(game->title));
-    snprintf(text, sizeof(text),
-             "- Title ID: %s (%s)\n"
-             "- Version: %s\n"
-             "\n"
-             "The game loads Patchwork only once its EBOOT is patched: run Refresher on a computer, pointed at "
-             "this PS3, for it. It then uses the server and lobby password in Settings, as every game does.",
-             game->title->title_id, kind, version);
+    int n = snprintf(text, sizeof(text), "- Title ID: %s (%s)\n- Version: %s\n\n", game->title->title_id, kind,
+                     version);
+    char *rest = text + n;
+    size_t left = sizeof(text) - (size_t)n;
+    switch (game->eboot)
+    {
+    case SYS_EBOOT_PATCHED:
+        snprintf(rest, left, "Patched: it loads Patchwork, and uses the server and lobby password in Settings.\n\n"
+                             "Restore the game's own EBOOT? It then starts without Patchwork.");
+        ask(title, text, restore_game);
+        return;
+    case SYS_EBOOT_NONE:
+        snprintf(rest, left, "Its EBOOT is on the disc, which can't be patched: install the game's latest update, "
+                             "then patch it here.");
+        break;
+    default:
+        if (!game_supported(game))
+        {
+            snprintf(rest, left, "Not patched: update the game to %s first.", pw_supported_version(game->title));
+            break;
+        }
+        snprintf(rest, left, "Not patched yet. Patch its EBOOT, to load Patchwork? It takes about 10 seconds; the "
+                             "game's own EBOOT is kept, to restore it.");
+        ask(title, text, patch_game);
+        return;
+    }
     tell(title, text);
 }
 

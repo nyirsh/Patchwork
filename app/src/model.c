@@ -464,6 +464,52 @@ int pw_sfo_string(const unsigned char *sfo, size_t size, const char *key, char *
     return -1;
 }
 
+static unsigned long be32(const unsigned char *p)
+{
+    return (unsigned long)p[0] << 24 | (unsigned long)p[1] << 16 | (unsigned long)p[2] << 8 | p[3];
+}
+
+static unsigned long long be64(const unsigned char *p)
+{
+    return (unsigned long long)be32(p) << 32 | be32(p + 4);
+}
+
+int pw_self_npd(const unsigned char *self, size_t size, PwNpd *npd)
+{
+    memset(npd, 0, sizeof(*npd));
+    if (size < 0x68 || memcmp(self, "SCE\0", 4) != 0)
+        return -1;
+    // The extended header: where the control infos are, and how many bytes they take
+    unsigned long long at = be64(self + 0x58), end = at + be64(self + 0x60);
+    if (end > size || end < at)
+        end = size;
+    // Each: type, its size (with these 16 bytes), whether another follows
+    while (at + 16 <= end)
+    {
+        unsigned long type = be32(self + at), length = be32(self + at + 4);
+        if (length < 16 || at + length > end)
+            break;
+        // NPDRM's: "NPD\0", version, licence, app type, content ID (48 bytes)
+        if (type == 3 && length >= 0x50 && memcmp(self + at + 0x10, "NPD\0", 4) == 0)
+        {
+            npd->license = (unsigned)be32(self + at + 0x18);
+            memcpy(npd->content_id, self + at + 0x20, 0x30);
+            npd->content_id[0x30] = '\0';
+            return 1;
+        }
+        at += length;
+    }
+    return 0;
+}
+
+unsigned long pw_fnv1a(unsigned long hash, const void *data, size_t size)
+{
+    const unsigned char *p = data;
+    for (size_t i = 0; i < size; i++)
+        hash = ((hash ^ p[i]) * 16777619u) & 0xffffffffu;
+    return hash;
+}
+
 int pw_autodiscover_urls(const char *typed, char out[2][PW_URL_SIZE])
 {
     char base[PW_URL_SIZE];

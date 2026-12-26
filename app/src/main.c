@@ -73,8 +73,14 @@ int main(void)
             app_present();
             changed = 0;
         }
-        else
+        // Otherwise the last frame flipped again at each vertical blank, as a game does: one flipped
+        // while the TV was still taking the video mode stayed black until something redrew it. Until a
+        // flip has worked, drawn again
+        else if (!platform_show_again())
+        {
+            app_present();
             platform_sleep_ms(16);
+        }
     }
     font_close();
     platform_display_close();
