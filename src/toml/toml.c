@@ -1,6 +1,9 @@
 /*
  * A small TOML-subset parser for the plugin's config file.
  *
+ * Licensed under the GPLv2 or any later version (SPDX: GPL-2.0-or-later), unlike the rest of the
+ * plugin: the app (app/) builds it with scetool, which is GPLv2 only. See app/LICENSE.md.
+ *
  * No allocation, no C library, no floating point. Reads are bounded by the buffer's NUL: every
  * loop stops at it, and lookahead only goes past a character once it is known not to be NUL.
  * The only writes are string values decoded over themselves, which never grow.

@@ -46,6 +46,11 @@ endif()
 set(STAGING "${CMAKE_CURRENT_BINARY_DIR}/pkg_files")
 configure_file("${PLUGIN}" "${STAGING}/USRDIR/patchwork.sprx" COPYONLY)
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/pkg/PIC1.PNG" "${STAGING}/PIC1.PNG" COPYONLY)
+# The licences of what's built in (LICENSE.md says which is whose), to go with the program
+foreach(LICENSE LICENSE.md LICENSE-GPL-2.0.txt LICENSE-SPRXPatcher LICENSE-zlib.txt LICENSE-PS3DK.txt)
+  configure_file("${CMAKE_CURRENT_SOURCE_DIR}/${LICENSE}" "${STAGING}/USRDIR/licenses/${LICENSE}" COPYONLY)
+endforeach()
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE.md" "${STAGING}/USRDIR/licenses/LICENSE-GPL-3.0-plugin.md" COPYONLY)
 
 # Patching EBOOTs on the PS3 takes scetool, built for the PPU, and zlib (PS3DK has none). scetool comes
 # from libscetool-go (Refresher's), at a pinned commit: its files.h carries the PS3's keys, which this

@@ -135,8 +135,9 @@ static int get_idps(unsigned char idps[16])
     return rc;
 }
 
-// The licence scetool needs to decrypt content_id: a .rap, or the .rif of an account on this PS3 with
-// its act.dat and the console's IDPS. 0, or -1 with why not
+// The licence scetool needs to decrypt content_id: a .rap (in /dev_hdd0/exdata, or an account's
+// exdata, where RPCS3 keeps them), or the .rif of an account on this PS3 with its act.dat and the
+// console's IDPS. 0, or -1 with why not
 static int find_licence(const char *content_id, char *error, size_t error_size)
 {
     char path[400];
@@ -158,6 +159,13 @@ static int find_licence(const char *content_id, char *error, size_t error_size)
             if (entry.d_name[0] == '.')
                 continue;
             snprintf(exdata, sizeof(exdata), HOME_DIR "/%s/exdata", entry.d_name);
+            snprintf(path, sizeof(path), "%s/%s.rap", exdata, content_id);
+            if (sys_exists(path))
+            {
+                cellFsClosedir(dir);
+                rap_set_directory(exdata);
+                return 0;
+            }
             snprintf(path, sizeof(path), "%s/%s.rif", exdata, content_id);
             if (!sys_exists(path))
                 continue;
@@ -183,7 +191,7 @@ static int find_licence(const char *content_id, char *error, size_t error_size)
     }
     snprintf(error, error_size,
              "No licence for %s on this PS3: its .rif (in the account that bought it, signed in at least once) "
-             "or a .rap in /dev_hdd0/exdata.",
+             "or a .rap in /dev_hdd0/exdata or an account's exdata.",
              content_id);
     return -1;
 }

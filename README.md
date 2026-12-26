@@ -20,6 +20,7 @@ to fix some of the many security vulnerabilities the games have.
   - [Port Patchwork to a new build](#port-patchwork-to-a-new-build)
 - [Building](#building)
 - [Installation](#installation)
+- [Licence](#licence)
 - [Credits](#credits)
 
 ## Current Fixes
@@ -261,6 +262,12 @@ Generally, this location should be `/dev_hdd0/plugins/patchwork.sprx` but you ca
 The plugin reads a game's settings from `/dev_hdd0/plugins/patchwork/<TITLE ID>.toml`, such as
 `BCUS98148.toml` (`src/patchwork.toml` shows every key), which the app writes. A game without one reads
 `patchwork.toml` in the same folder, as Refresher sets it up. The file must be readable by everyone: a game can't open one only its owner can read.
+
+## Licence
+
+Patchwork is licensed under the GPLv3 ([LICENSE.md](LICENSE.md)). The app in `app/`, and the TOML
+parser it shares with the plugin (`src/toml/`), are licensed under the GPLv2 or any later version,
+because the app is built with scetool, which is GPLv2 only: see [app/LICENSE.md](app/LICENSE.md).
 
 ## Credits
 
